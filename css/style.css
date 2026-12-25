@@ -29,7 +29,8 @@ h1, h2 { font-family: 'Kaisei Decol', 'Hiragino Mincho ProN', serif; font-weight
 p { margin: 0; }
 #view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
 #ui { position: absolute; inset: 0; pointer-events: none; }
-#ui > * { pointer-events: auto; }
+/* :where で優先度を下げる。上げると .hud や .game の pointer-events: none に勝ってしまい、3D画面に指やマウスが届かなくなる */
+:where(#ui > *) { pointer-events: auto; }
 #boot { position: absolute; inset: 0; display: grid; place-items: center; color: var(--gold); }
 
 button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; touch-action: manipulation; }
@@ -53,6 +54,10 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, label:focus-w
 .logo { text-align: center; color: #fff; text-shadow: 0 2px 18px #0d1536; }
 .logo h1 { font-size: clamp(32px, 9.4vw, 60px); }
 .logo h1 span { display: inline-block; }
+:root:not([lang=ja]) .logo h1 { font-size: clamp(30px, 8.4vw, 56px); }
+.langs { display: inline-flex; gap: 4px; margin-top: 12px; padding: 4px; border-radius: 24px; background: #0d3329cc; text-shadow: none; }
+.langs button { min-height: 40px; padding: 4px 16px; border-radius: 20px; font-size: 15px; font-weight: 700; color: #fff; }
+.langs button[aria-pressed=true] { background: var(--gold); color: var(--ink); }
 .logo p { font-family: 'Grenze Gotisch', serif; font-weight: 700; font-size: clamp(24px, 6vw, 36px); line-height: 1.1; color: var(--gold); }
 .card { width: min(420px, 100%); background: var(--snow); border-radius: 20px; padding: 20px; display: grid; gap: 14px; box-shadow: 0 12px 40px #060a1f99; }
 .card h2 { font-size: 22px; }
@@ -108,13 +113,13 @@ textarea { font-family: 'Klee One', 'Zen Maru Gothic', sans-serif; resize: none;
 .good img { width: 72px; height: 72px; }
 .good b { display: block; line-height: 1.35; }
 .good span { display: block; font-size: 13px; color: var(--mute); line-height: 1.45; }
-.good .btn { min-width: 88px; }
+.good .btn { min-width: 88px; max-width: 104px; padding: 6px 10px; line-height: 1.3; }
 .meter { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 4px 12px; align-items: center; background: #e6eef0; border-radius: 14px; padding: 10px 14px; }
 .meter img { width: 64px; height: 64px; grid-row: span 2; }
 .meter p { font-size: 14px; line-height: 1.45; align-self: end; }
 .meter .bar { height: 10px; border-radius: 5px; background: #c9d6da; align-self: start; overflow: hidden; }
 .meter .bar i { display: block; height: 100%; background: var(--fir); border-radius: 5px; }
-.table { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; text-align: center; }
+.table { display: grid; grid-template-columns: repeat(auto-fit, minmax(66px, 1fr)); gap: 8px; text-align: center; }
 .table div { background: #e6eef0; border-radius: 12px; padding: 8px 4px; font-size: 13px; color: var(--mute); }
 .table b { display: block; font-size: 20px; color: var(--ink); line-height: 1.3; }
 .big { text-align: center; font: 700 44px/1.2 'Kaisei Decol', serif; color: var(--wine); font-variant-numeric: tabular-nums; }
@@ -148,12 +153,20 @@ textarea { font-family: 'Klee One', 'Zen Maru Gothic', sans-serif; resize: none;
 /* オーナメント */
 .modebar { position: absolute; left: 50%; translate: -50%; bottom: calc(var(--sab) + 18px); width: min(520px, calc(100% - 28px)); display: grid; gap: 10px; }
 .modebar .tip { color: #fff; text-align: center; font-size: 14px; text-shadow: 0 1px 4px #0d1536, 0 0 8px #0d1536; }
-.message { background: #fffdf6; border-radius: 6px; padding: 26px 20px 16px; box-shadow: 0 10px 30px #060a1f80; font-family: 'Klee One', 'Zen Maru Gothic', sans-serif; font-weight: 600; font-size: 19px; line-height: 1.7; position: relative; user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; white-space: pre-wrap; }
+.treebar { display: grid; gap: 10px; }
+.flips { display: flex; justify-content: center; align-items: center; gap: 14px; color: #fff; text-shadow: 0 1px 4px #0d1536, 0 0 8px #0d1536; }
+.flips b { min-width: 104px; text-align: center; font-variant-numeric: tabular-nums; font-size: 18px; }
+.flip { width: 54px; height: 54px; padding: 0; border-radius: 50%; background: var(--gold); color: var(--ink); display: grid; place-items: center; box-shadow: 0 4px 0 #b98a24; }
+.flip:active { transform: translateY(3px); box-shadow: 0 1px 0 #b98a24; }
+.flip svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.message { position: absolute; width: max-content; min-width: 210px; max-width: min(400px, calc(100% - 24px)); translate: -50% calc(-100% - 14px); scale: .6; opacity: 0; transform-origin: 50% 100%; transition: scale .28s cubic-bezier(.3, 1.6, .6, 1), opacity .15s; pointer-events: none;
+  background: #fffdf6; border-radius: 16px; padding: 26px 20px 12px; box-shadow: 0 10px 30px #060a1f80; font-family: 'Klee One', 'Zen Maru Gothic', sans-serif; font-weight: 600; font-size: 19px; line-height: 1.6; overflow-wrap: anywhere; white-space: pre-wrap; }
+.message.on { scale: 1; opacity: 1; }
+.message::after { content: ''; position: absolute; left: calc(50% + var(--tail, 0px)); bottom: -13px; margin-left: -13px; border: 13px solid #0000; border-top-color: #fffdf6; border-bottom: 0; }
+.message footer button { pointer-events: auto; }
 .message::before { content: ''; position: absolute; left: 50%; top: 9px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--k, var(--wine)); box-shadow: 0 0 0 3px #e8dfc6; }
 .message footer { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 8px; font-size: 15px; color: var(--mute); white-space: normal; }
 .message footer button { font: 500 14px 'Zen Maru Gothic', sans-serif; text-decoration: underline; min-height: 40px; }
-.messages { display: grid; gap: 12px; }
-.messages .message { font-size: 17px; box-shadow: 0 1px 0 var(--line), 0 0 0 1px var(--line); }
 fieldset { border: 0; margin: 0; padding: 0; }
 legend { font-weight: 700; font-size: 14px; padding: 0 0 6px; }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -193,6 +206,9 @@ legend { font-weight: 700; font-size: 14px; padding: 0 0 6px; }
   .doors { grid-template-columns: repeat(12, minmax(0, 1fr)); }
   .door { font-size: 17px; }
   .toasts { top: 10px; }
+  .langs { margin-top: 8px; }
+  .modebar:has(.treebar) { width: min(680px, calc(100% - 28px)); }
+  .treebar { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 16px; }
 }
 
 /* エモート・交換・みんなの目標 */

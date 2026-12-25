@@ -131,7 +131,7 @@ const crestedBase = (p, face = '#15181f') => {
 
 // crest: 目の上から生える飾り羽。[phi,y]=根元、len=長さ、dir=[外,上,前]、droop=先の垂れ
 export const SPECIES = [
-  { id: 'emperor', ja: 'コウテイペンギン', en: 'Emperor', w: 1.08, foot: '#23262d', bill: { len: 0.17, r: 0.036, c: '#23232a', stripe: '#f08a5d' }, eye: '#3a2417', flip: '#2b3442',
+  { id: 'emperor', ja: 'コウテイペンギン', en: 'Emperor penguin', de: 'Kaiserpinguin', w: 1.08, foot: '#23262d', bill: { len: 0.17, r: 0.036, c: '#23232a', stripe: '#f08a5d' }, eye: '#3a2417', flip: '#2b3442',
     paint(p) {
       p.fill('#39455a');
       p.front([[1, 3.2], [0.9, 3.2], [0.7, 3.2], [0.66, 2.2], [0.62, 1.2], [0.655, 0]], '#14161c');
@@ -140,7 +140,7 @@ export const SPECIES = [
       p.glow(1.12, 0.735, 0.34, 0.085, '#ffc13b');
       p.glow(0.98, 0.665, 0.3, 0.06, '#ffe08a');
     } },
-  { id: 'king', ja: 'オウサマペンギン', en: 'King', w: 1.0, foot: '#23262d', bill: { len: 0.19, r: 0.032, c: '#23232a', stripe: '#ff8a1f' }, eye: '#5a3015', flip: '#5d6c82',
+  { id: 'king', ja: 'オウサマペンギン', en: 'King penguin', de: 'Königspinguin', w: 1.0, foot: '#23262d', bill: { len: 0.19, r: 0.032, c: '#23232a', stripe: '#ff8a1f' }, eye: '#5a3015', flip: '#5d6c82',
     paint(p) {
       p.fill('#76869c');
       p.front([[1, 3.2], [0.9, 3.2], [0.7, 3.2], [0.64, 2.2], [0.61, 1.3], [0.655, 0]], '#101217');
@@ -149,31 +149,31 @@ export const SPECIES = [
       p.side([[1.0, 0.8], [1.35, 0.79], [1.42, 0.73], [1.12, 0.65], [0.85, 0.63], [0.92, 0.7]], '#ff8c12');
       p.glow(0, 0.585, 0.6, 0.075, '#ff9a24');
     } },
-  { id: 'adelie', ja: 'アデリーペンギン', en: 'Adélie', w: 1.0, foot: '#f0a79a', bill: { len: 0.1, r: 0.04, c: '#3a1f1c', stripe: '#8d4a35' }, eye: '#17181d', ring: '#ffffff', flip: '#1b1f29',
+  { id: 'adelie', ja: 'アデリーペンギン', en: 'Adélie penguin', de: 'Adeliepinguin', w: 1.0, foot: '#f0a79a', bill: { len: 0.1, r: 0.04, c: '#3a1f1c', stripe: '#8d4a35' }, eye: '#17181d', ring: '#ffffff', flip: '#1b1f29',
     paint(p) {
       p.fill('#1b1f29');
       p.front([[0.655, 0], [0.64, 0.62], [0.55, 1.0], [0.4, 1.18], [0.2, 1.22], [0.07, 1.1], [0.04, 0]], WHITE);
     } },
-  { id: 'gentoo', ja: 'ジェンツーペンギン', en: 'Gentoo', w: 1.02, foot: '#ff9f45', bill: { len: 0.15, r: 0.036, c: '#f0532d', stripe: '#2a1c1c' }, eye: '#4a2b16', flip: '#222838',
+  { id: 'gentoo', ja: 'ジェンツーペンギン', en: 'Gentoo penguin', de: 'Eselspinguin', w: 1.02, foot: '#ff9f45', bill: { len: 0.15, r: 0.036, c: '#f0532d', stripe: '#2a1c1c' }, eye: '#4a2b16', flip: '#222838',
     paint(p) {
       p.fill('#222838');
       p.front(BELLY, WHITE);
       p.line([[0.62, 0.865], [0.95, 0.91], [1.25, 0.95], [1.5, 1]], 26, '#ffffff');
       p.dots([[1.7, 0.86], [2.1, 0.9], [1.9, 0.82], [2.4, 0.86], [1.5, 0.8], [2.7, 0.9]], 2.5, '#dfe6f2');
     } },
-  { id: 'chinstrap', ja: 'ヒゲペンギン', en: 'Chinstrap', w: 0.98, foot: '#f2a38f', bill: { len: 0.12, r: 0.036, c: '#1b1b20' }, eye: '#6e3f1c', flip: '#1c212c',
+  { id: 'chinstrap', ja: 'ヒゲペンギン', en: 'Chinstrap penguin', de: 'Zügelpinguin', w: 0.98, foot: '#f2a38f', bill: { len: 0.12, r: 0.036, c: '#1b1b20' }, eye: '#6e3f1c', flip: '#1c212c',
     paint(p) {
       p.fill('#1c212c');
       p.front([[0.87, 0], [0.88, 0.5], [0.84, 1.15], [0.74, 1.4], [0.64, 1.25], [0.5, 1.12], [0.25, 1.2], [0.07, 1.1], [0.04, 0]], WHITE);
       p.line([[1.75, 0.84], [1.2, 0.72], [0.65, 0.665], [0, 0.648]], 7, '#14161c');
     } },
-  { id: 'little', ja: 'コガタペンギン', en: 'Little blue', w: 1.06, foot: '#f6c1b4', bill: { len: 0.11, r: 0.032, c: '#2c3440' }, eye: '#8fa3b8', flip: '#3f6f9c',
+  { id: 'little', ja: 'コガタペンギン', en: 'Little blue penguin', de: 'Zwergpinguin', w: 1.06, foot: '#f6c1b4', bill: { len: 0.11, r: 0.032, c: '#2c3440' }, eye: '#8fa3b8', flip: '#3f6f9c',
     paint(p) {
       p.fill('#4c7fae');
       p.front([[0.76, 0], [0.77, 0.7], [0.7, 1.05], [0.55, 1.1], [0.35, 1.2], [0.12, 1.2], [0.04, 0]], '#f7fafc');
       p.glow(0.75, 0.77, 0.45, 0.05, '#a9c3da');
     } },
-  { id: 'yelloweyed', ja: 'キガシラペンギン', en: 'Yellow-eyed', w: 1.02, foot: '#efa49a', bill: { len: 0.15, r: 0.036, c: '#b3543f', stripe: '#f3c9ad' }, eye: '#ffd23e', flip: '#3b4a5e',
+  { id: 'yelloweyed', ja: 'キガシラペンギン', en: 'Yellow-eyed penguin', de: 'Gelbaugenpinguin', w: 1.02, foot: '#efa49a', bill: { len: 0.15, r: 0.036, c: '#b3543f', stripe: '#f3c9ad' }, eye: '#ffd23e', flip: '#3b4a5e',
     paint(p) {
       p.fill('#475870');
       p.front([[1, 3.2], [0.9, 3.2], [0.78, 3.2], [0.68, 2.0], [0.66, 0]], '#cdb878');
@@ -181,56 +181,56 @@ export const SPECIES = [
       p.line([[0.42, 0.845], [0.9, 0.875], [1.8, 0.88], [3.14, 0.88]], 17, '#ffdf4f');
       for (let i = 0; i < 16; i++) p.line([[0.1 + i * 0.09, 0.97], [0.12 + i * 0.1, 0.925]], 2, '#5b5334');
     } },
-  { id: 'african', ja: 'ケープペンギン', en: 'African', w: 0.98, foot: '#26262b', bill: { len: 0.14, r: 0.042, c: '#1d1d22', stripe: '#8b8f98' }, eye: '#3a2417', flip: '#20242e',
+  { id: 'african', ja: 'ケープペンギン', en: 'African penguin', de: 'Brillenpinguin', w: 0.98, foot: '#26262b', bill: { len: 0.14, r: 0.042, c: '#1d1d22', stripe: '#8b8f98' }, eye: '#3a2417', flip: '#20242e',
     paint(p) {
       p.fill('#20242e');
       banded(p, { black: '#181b22', ring: 30, band: 13, skin: '#ff9fa8' });
     } },
-  { id: 'humboldt', ja: 'フンボルトペンギン', en: 'Humboldt', w: 1.02, foot: '#3a3136', bill: { len: 0.15, r: 0.046, c: '#2a2529', stripe: '#f0929a' }, eye: '#8a3b22', flip: '#39414e',
+  { id: 'humboldt', ja: 'フンボルトペンギン', en: 'Humboldt penguin', de: 'Humboldtpinguin', w: 1.02, foot: '#3a3136', bill: { len: 0.15, r: 0.046, c: '#2a2529', stripe: '#f0929a' }, eye: '#8a3b22', flip: '#39414e',
     paint(p) {
       p.fill('#39414e');
       banded(p, { black: '#1e222a', ring: 16, band: 17 });
       p.glow(0, 0.735, 0.34, 0.055, '#f59aa4');
     } },
-  { id: 'magellanic', ja: 'マゼランペンギン', en: 'Magellanic', w: 1.0, foot: '#33343c', bill: { len: 0.14, r: 0.042, c: '#26262c', stripe: '#6d6f78' }, eye: '#6d2f1c', flip: '#272d3a',
+  { id: 'magellanic', ja: 'マゼランペンギン', en: 'Magellanic penguin', de: 'Magellanpinguin', w: 1.0, foot: '#33343c', bill: { len: 0.14, r: 0.042, c: '#26262c', stripe: '#6d6f78' }, eye: '#6d2f1c', flip: '#272d3a',
     paint(p) {
       p.fill('#272d3a');
       banded(p, { black: '#191c24', ring: 20, band: 12, skin: '#f3b3b0', two: true });
     } },
-  { id: 'galapagos', ja: 'ガラパゴスペンギン', en: 'Galápagos', w: 0.94, foot: '#2e2a2a', bill: { len: 0.15, r: 0.034, c: '#2a2426', stripe: '#e6a08f' }, eye: '#7a4a24', flip: '#3a3532',
+  { id: 'galapagos', ja: 'ガラパゴスペンギン', en: 'Galápagos penguin', de: 'Galápagos-Pinguin', w: 0.94, foot: '#2e2a2a', bill: { len: 0.15, r: 0.034, c: '#2a2426', stripe: '#e6a08f' }, eye: '#7a4a24', flip: '#3a3532',
     paint(p) {
       p.fill('#3f3936');
       banded(p, { black: '#2a2523', ring: 6, band: 8, thin: true });
       p.front([[0.72, 0], [0.7, 0.35], [0.65, 0.4], [0.62, 0]], '#efe8dc');
     } },
-  { id: 'macaroni', ja: 'マカロニペンギン', en: 'Macaroni', w: 1.04, foot: '#f0a08e', bill: { len: 0.16, r: 0.054, c: '#b2492c', stripe: '#f4a9a0' }, eye: '#a12a1c', flip: '#222a3a',
+  { id: 'macaroni', ja: 'マカロニペンギン', en: 'Macaroni penguin', de: 'Goldschopfpinguin', w: 1.04, foot: '#f0a08e', bill: { len: 0.16, r: 0.054, c: '#b2492c', stripe: '#f4a9a0' }, eye: '#a12a1c', flip: '#222a3a',
     paint: (p) => crestedBase(p),
     crest: { from: [0.16, 0.9], n: 13, len: 0.27, dir: [0.75, 0.24, -0.65], droop: 0.55, color: '#ff9d1c', fan: 0.5 } },
-  { id: 'royal', ja: 'ロイヤルペンギン', en: 'Royal', w: 1.03, foot: '#f0a08e', bill: { len: 0.16, r: 0.052, c: '#c05a33', stripe: '#f4a9a0' }, eye: '#a12a1c', flip: '#2a3347',
+  { id: 'royal', ja: 'ロイヤルペンギン', en: 'Royal penguin', de: 'Haubenpinguin', w: 1.03, foot: '#f0a08e', bill: { len: 0.16, r: 0.052, c: '#c05a33', stripe: '#f4a9a0' }, eye: '#a12a1c', flip: '#2a3347',
     paint(p) {
       crestedBase(p, '#2a3347');
       p.front([[0.89, 0], [0.89, 0.45], [0.84, 0.95], [0.74, 1.2], [0.65, 1.05], [0.6, 0.9], [0.58, 0]], '#fbf8f0');
     },
     crest: { from: [0.18, 0.905], n: 12, len: 0.25, dir: [0.72, 0.26, -0.7], droop: 0.45, color: '#ffb52b', fan: 0.5 } },
-  { id: 'southrock', ja: 'ミナミイワトビペンギン', en: 'Southern rockhopper', w: 0.98, foot: '#f2a99c', bill: { len: 0.12, r: 0.042, c: '#d3542f' }, eye: '#e0281c', flip: '#202839',
+  { id: 'southrock', ja: 'ミナミイワトビペンギン', en: 'Southern rockhopper penguin', de: 'Südlicher Felsenpinguin', w: 0.98, foot: '#f2a99c', bill: { len: 0.12, r: 0.042, c: '#d3542f' }, eye: '#e0281c', flip: '#202839',
     paint: (p) => crestedBase(p),
     crest: { from: [0.36, 0.875], n: 7, len: 0.24, dir: [0.95, 0.3, -0.35], droop: 0.35, color: '#ffe24a', fan: 0.35, spikes: true } },
-  { id: 'northrock', ja: 'キタイワトビペンギン', en: 'Northern rockhopper', w: 0.98, foot: '#f2a99c', bill: { len: 0.12, r: 0.042, c: '#d3542f' }, eye: '#e0281c', flip: '#202839',
+  { id: 'northrock', ja: 'キタイワトビペンギン', en: 'Northern rockhopper penguin', de: 'Nördlicher Felsenpinguin', w: 0.98, foot: '#f2a99c', bill: { len: 0.12, r: 0.042, c: '#d3542f' }, eye: '#e0281c', flip: '#202839',
     paint: (p) => crestedBase(p),
     crest: { from: [0.38, 0.88], n: 15, len: 0.38, dir: [1.0, 0.3, -0.3], droop: 1.25, color: '#ffd92e', fan: 0.75, spikes: true } },
-  { id: 'fiordland', ja: 'フィヨルドランドペンギン', en: 'Fiordland', w: 1.02, foot: '#f0b0a2', bill: { len: 0.14, r: 0.046, c: '#cf5a35' }, eye: '#7c3b26', flip: '#243350',
+  { id: 'fiordland', ja: 'フィヨルドランドペンギン', en: 'Fiordland penguin', de: 'Dickschnabelpinguin', w: 1.02, foot: '#f0b0a2', bill: { len: 0.14, r: 0.046, c: '#cf5a35' }, eye: '#7c3b26', flip: '#243350',
     paint(p) {
       crestedBase(p, '#1d2a44');
       for (const y of [0.765, 0.735, 0.705]) p.line([[0.62, y], [0.85, y - 0.006], [1.02, y - 0.02]], 5, '#eef2f7');
     },
     crest: { from: [0.3, 0.87], n: 9, len: 0.26, dir: [0.85, 0.12, -0.6], droop: 0.6, color: '#ffe873', fan: 0.18 } },
-  { id: 'snares', ja: 'スネアーズペンギン', en: 'Snares', w: 1.03, foot: '#f0a99a', bill: { len: 0.17, r: 0.054, c: '#a6472c', stripe: '#f7b7b0' }, eye: '#b8341f', flip: '#222c40',
+  { id: 'snares', ja: 'スネアーズペンギン', en: 'Snares penguin', de: 'Snaresinselpinguin', w: 1.03, foot: '#f0a99a', bill: { len: 0.17, r: 0.054, c: '#a6472c', stripe: '#f7b7b0' }, eye: '#b8341f', flip: '#222c40',
     paint(p) {
       crestedBase(p);
       p.glow(0, 0.74, 0.3, 0.05, '#f6b3ad');
     },
     crest: { from: [0.3, 0.875], n: 7, len: 0.25, dir: [0.85, 0.18, -0.6], droop: 0.5, color: '#ffe13f', fan: 0.2 } },
-  { id: 'erect', ja: 'シュレーターペンギン', en: 'Erect-crested', w: 1.0, foot: '#efab9e', bill: { len: 0.15, r: 0.04, c: '#8d3f2c', stripe: '#f5ede2' }, eye: '#6d3320', flip: '#1f2738',
+  { id: 'erect', ja: 'シュレーターペンギン', en: 'Erect-crested penguin', de: 'Kronenpinguin', w: 1.0, foot: '#efab9e', bill: { len: 0.15, r: 0.04, c: '#8d3f2c', stripe: '#f5ede2' }, eye: '#6d3320', flip: '#1f2738',
     paint: (p) => crestedBase(p),
     crest: { from: [0.42, 0.87], n: 12, len: 0.2, dir: [0.55, 1.0, -0.15], droop: -0.1, color: '#fff06a', fan: 0.55, brush: true } },
 ];
@@ -418,7 +418,7 @@ function nameTag(text, mine) {
 }
 
 const DUR = { joy: 2.4, eat: 3.0, drink: 3.0, cheers: 3.8, wave: 2.4, bow: 2.2, clap: 2.4, dance: 4.2 };
-export const EMOTES = [['wave', '手をふる'], ['bow', 'おじぎ'], ['clap', '拍手'], ['dance', 'おどる']];
+export const EMOTES = ['wave', 'bow', 'clap', 'dance']; // 表示名は i18n.js の emotes
 
 export class Penguin {
   constructor(species, { name = '', mine = false, keeper = false } = {}) {

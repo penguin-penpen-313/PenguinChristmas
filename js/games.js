@@ -1,9 +1,11 @@
 import * as THREE from '../vendor/three.min.js';
 import { Batch, G, clamp, dispose, ease, paint, starShape } from './util.js';
 import { GAMES } from './data.js';
+import { t as tr } from './i18n.js';
 
 // 射的と輪投げ。どちらも専用の小さな3D舞台を描く(遊んでいるあいだ広場は描かないので軽い)。
-// 使う側: update(dt) / down,move,up(x,y) に -1〜1 の画面座標 / done になったら coins と count を読む
+// 使う側: update(dt) / down,move,up(x, y, touch) に -1〜1 の画面座標 / done になったら coins と count を読む
+// キーボードは steer(x, y, dt) でねらいを動かし、fire() で撃つ・投げる
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -42,6 +44,8 @@ class Stage {
   down() {}
   move() {}
   up() {}
+  steer() {}
+  fire() {}
   dispose() {
     dispose(this.scene);
   }
@@ -53,10 +57,13 @@ const planks = (b, w, h, z, y0, colors) => {
 };
 
 const TARGETS = [
-  { y: 0.62, r: 0.2, speed: 0.42, gap: 0.86, n: 5 },
-  { y: 1.2, r: 0.17, speed: -0.66, gap: 1.0, n: 5 },
-  { y: 1.76, r: 0.13, speed: 0.98, gap: 1.35, n: 4 },
+  { y: 0.62, r: 0.2, speed: 0.34, gap: 0.86, n: 5 },
+  { y: 1.2, r: 0.175, speed: -0.52, gap: 1.0, n: 5 },
+  { y: 1.76, r: 0.145, speed: 0.76, gap: 1.35, n: 4 },
 ];
+const HIT = 1.3; // 当たり判定の広さ(的の半径の何倍か)。大きいほどやさしい
+const RING_HIT = 0.15; // 輪が棒に入る広さ(メートル)。大きいほどやさしい
+const SWAY = 0.75; // 輪投げの手のふるえ。小さいほどやさしい
 function targetGeometry(row, r) {
   const b = new Batch();
   if (row === 0) {
@@ -85,12 +92,12 @@ function targetGeometry(row, r) {
 }
 
 export class Shooting extends Stage {
-  constructor(aspect) {
+  constructor(aspect, touch) {
     super();
     const g = GAMES.schiess;
     this.left = g.shots;
     this.time = g.time;
-    this.hint = '的をねらってタップ。コルクは少し遅れて届きます。';
+    this.hint = tr(touch ? 'shootTouch' : 'shootPc');
     const b = new Batch();
     planks(b, 5.2, 3.2, -0.55, -0.1, ['#8c2632', '#97303b', '#7c1f2b']);
     for (const t of TARGETS) {
@@ -120,6 +127,15 @@ export class Shooting extends Stage {
     this.gun = gun.mesh();
     this.scene.add(this.gun);
     this.corks = [];
+    // 照準。マウスかキーボードでねらっているときだけ出す
+    const sight = new Batch();
+    sight.add(G.tor(0.1, 0.011, 6, 30), '#fff3b0', 0, 0, 0, { k: 1.6 });
+    sight.add(G.sph(0.016, 8, 6), '#fff3b0', 0, 0, 0, { k: 1.6 });
+    for (let i = 0; i < 4; i++) sight.add(G.box(0.05, 0.014, 0.01), '#fff3b0', Math.cos((i * Math.PI) / 2) * 0.12, Math.sin((i * Math.PI) / 2) * 0.12, 0, { r: [0, 0, (i * Math.PI) / 2], k: 1.6 });
+    this.sight = new THREE.Mesh(sight.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true, depthTest: false, transparent: true }));
+    this.sight.renderOrder = 5;
+    this.sight.visible = !touch;
+    this.scene.add(this.sight);
     this.aim = V(0, 1.2, 0);
     this.plane = new THREE.Plane(V(0, 0, 1), 0);
     this.kick = 0;
@@ -127,18 +143,27 @@ export class Shooting extends Stage {
   }
   resize(aspect) {
     this.frame(aspect, 2.75, V(0, 1.12, 0), V(0, 0.08, 1), 3.4);
-    this.span = Math.min(2.4, 1.38 * Math.max(1, aspect * 1.25));
+    this.span = Math.min(2.4, 1.38 * Math.max(1, aspect * 1.25)); // キーボードでねらえる左右の幅
     const c = this.camera.position;
     this.gunHome = V(0.12, c.y - 0.62, c.z - 1.45);
     this.gun.position.copy(this.gunHome);
   }
-  move(x, y) {
+  move(x, y, touch) {
     const p = this.hitPlane(x, y, this.plane);
     if (p) this.aim.copy(p);
+    this.sight.visible = !touch;
   }
-  down(x, y) {
-    if (this.left <= 0 || this.kick > 0.55) return;
-    this.move(x, y);
+  down(x, y, touch) {
+    this.move(x, y, touch);
+    this.fire();
+  }
+  steer(x, y, dt) {
+    this.aim.x = clamp(this.aim.x + x * 1.7 * dt, -this.span, this.span);
+    this.aim.y = clamp(this.aim.y + y * 1.5 * dt, 0.4, 2.1);
+    this.sight.visible = true;
+  }
+  fire() {
+    if (this.left <= 0 || this.time <= 0 || this.kick > 0.55) return;
     this.left--;
     this.kick = 1;
     const m = new THREE.Mesh(this.corkGeo, paint);
@@ -151,6 +176,7 @@ export class Shooting extends Stage {
   update(dt) {
     this.time = Math.max(0, this.time - dt);
     this.kick = Math.max(0, this.kick - dt * 2.6);
+    this.sight.position.copy(this.aim);
     this.gun.position.copy(this.gunHome);
     this.gun.lookAt(this.gunHome.clone().multiplyScalar(2).sub(this.aim)); // 銃身は-z向きなので反対側を向かせる
     this.gun.translateZ(this.kick * 0.12);
@@ -172,7 +198,7 @@ export class Shooting extends Stage {
         c.spent = true;
         const hit = this.targets
           .filter((q) => q.down <= 0)
-          .map((q) => [Math.hypot(q.x - c.to.x, q.t.y - c.to.y) / (q.t.r * 1.12), q])
+          .map((q) => [Math.hypot(q.x - c.to.x, q.t.y - c.to.y) / (q.t.r * HIT), q])
           .sort((a, b) => a[0] - b[0])[0];
         if (hit && hit[0] <= 1) {
           const gain = GAMES.schiess.coins[hit[1].row];
@@ -189,7 +215,7 @@ export class Shooting extends Stage {
     if (!this.corks.length && (this.left <= 0 || this.time <= 0)) this.done = true;
   }
   get status() {
-    return `コルク ${this.left}・のこり ${Math.ceil(this.time)}秒`;
+    return tr('shootStatus', this.left, Math.ceil(this.time));
   }
 }
 
@@ -199,11 +225,12 @@ const PEGS = [
   [-0.55, -1.55, 2], [0, -1.55, 3], [0.55, -1.55, 2],
 ];
 export class RingToss extends Stage {
-  constructor(aspect) {
+  constructor(aspect, touch) {
     super();
     const g = GAMES.ring;
     this.left = g.shots;
-    this.hint = '指で光の輪を動かし、棒に重なった瞬間に離します。奥ほど手がふるえます。';
+    this.hint = tr(touch ? 'ringTouch' : 'ringPc');
+    this.floor = new THREE.Plane(V(0, 1, 0), -0.05);
     const b = new Batch();
     planks(b, 4.6, 2.6, -2.5, 0, ['#1d5a48', '#23664f', '#184d3e']);
     b.add(G.box(4.6, 0.1, 4.6), '#8a5a30', 0, -0.05, -0.4);
@@ -247,29 +274,50 @@ export class RingToss extends Stage {
   get target() {
     // 奥をねらうほど、ゆれが大きい
     const k = clamp((0.9 - this.aim.z) / 2.5, 0, 1);
-    const a = 0.055 + 0.13 * k;
+    const a = (0.055 + 0.13 * k) * SWAY;
     return { x: this.aim.x + Math.sin(this.t * 2.7) * a, z: this.aim.z + Math.sin(this.t * 3.9 + 1) * a * 0.8 };
   }
-  down(x, y) {
-    if (!this.held) return;
-    this.drag = { x, y, ax: this.aim.x, az: this.aim.z };
+  // 指: なぞって動かし、離して投げる。マウス: 光の輪がついてきて、クリックで投げる
+  down(x, y, touch) {
+    if (touch) {
+      if (this.held) this.drag = { x, y, ax: this.aim.x, az: this.aim.z };
+      return;
+    }
+    this.move(x, y);
+    this.fire();
   }
-  move(x, y) {
+  move(x, y, touch) {
+    if (!touch) {
+      const p = this.hitPlane(x, y, this.floor);
+      if (p) this.#aimAt(p.x, p.z);
+      return;
+    }
     if (!this.drag) return;
-    this.aim.x = clamp(this.drag.ax + (x - this.drag.x) * 0.95, -0.95, 0.95);
-    this.aim.z = clamp(this.drag.az - (y - this.drag.y) * 2.3, -1.9, 0.75);
+    this.#aimAt(this.drag.ax + (x - this.drag.x) * 0.95, this.drag.az - (y - this.drag.y) * 2.3);
     this.moved = true;
   }
-  up() {
-    const ok = this.drag && this.moved;
+  #aimAt(x, z) {
+    this.aim.x = clamp(x, -0.95, 0.95);
+    this.aim.z = clamp(z, -1.9, 0.75);
+  }
+  steer(x, y, dt) {
+    this.#aimAt(this.aim.x + x * 1.0 * dt, this.aim.z - y * 1.5 * dt);
+  }
+  up(x, y, touch) {
+    if (!this.drag) return;
+    const ok = this.moved;
     this.drag = null;
     this.moved = false;
     if (!ok || !this.held) return;
+    this.fire();
+    if (touch) this.aim = { x: 0, z: 0.7 };
+  }
+  fire() {
+    if (!this.held) return;
     this.left--;
     const { x, z } = this.target;
     this.rings.push({ m: this.held, from: this.held.position.clone(), to: V(x, 0.03, z), t: 0 });
     this.held = null;
-    this.aim = { x: 0, z: 0.7 };
     this.sound?.('pop');
   }
   update(dt) {
@@ -277,7 +325,7 @@ export class RingToss extends Stage {
     const { x, z } = this.target;
     const show = !!this.held;
     this.marker.visible = show;
-    this.arc.visible = show && !!this.drag;
+    this.arc.visible = show;
     this.marker.position.set(x, 0.05, z);
     if (this.held) {
       this.held.position.x += (x * 0.35 - this.held.position.x) * ease(10, dt);
@@ -299,7 +347,7 @@ export class RingToss extends Stage {
       if (k >= 1) {
         r.rest = true;
         const peg = this.pegs.map((q) => [Math.hypot(q.x - r.to.x, q.z - r.to.z), q]).sort((a, b) => a[0] - b[0])[0];
-        if (peg[0] < 0.125 && !peg[1].used) {
+        if (peg[0] < RING_HIT && !peg[1].used) {
           peg[1].used = true;
           r.m.position.set(peg[1].x, 0.075, peg[1].z);
           this.coins += peg[1].gain;
@@ -314,6 +362,6 @@ export class RingToss extends Stage {
     if (this.end !== undefined && (this.end -= dt) < 0) this.done = true;
   }
   get status() {
-    return `輪 ${this.left}本`;
+    return tr('ringStatus', this.left);
   }
 }

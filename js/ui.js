@@ -1,3 +1,5 @@
+import { t } from './i18n.js';
+
 // 画面部品。文字はすべて textContent で入れるので、名前やメッセージに HTML を書かれても安全。
 
 export function h(tag, props = {}, ...kids) {
@@ -19,6 +21,8 @@ const PATHS = {
   sound: 'M4 9v6h4l5 4V5L8 9H4zM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11',
   mute: 'M4 9v6h4l5 4V5L8 9H4zM17 9.500l5 5M22 9.500l-5 5',
   shield: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6l7-3zM9 12l2 2 4-4',
+  left: 'M15 5l-7 7 7 7',
+  right: 'M9 5l7 7-7 7',
   exit: 'M10 4H5v16h5M14 8l4 4-4 4M18 12H9',
 };
 export function icon(name) {
@@ -61,7 +65,7 @@ export function sheet({ title, sub, colors, onclose }, ...body) {
   clearToasts();
   const box = h('div', { class: 'sheet', role: 'dialog', 'aria-label': title },
     colors && h('div', { class: 'awning', style: { '--a': colors[0], '--b': colors[1] } }),
-    h('header', {}, h('h2', {}, title, sub && h('small', {}, sub)), h('button', { class: 'close', 'aria-label': 'とじる', onclick: closeSheet }, '×')),
+    h('header', {}, h('h2', {}, title, sub && h('small', {}, sub)), h('button', { class: 'close', 'aria-label': t('close'), onclick: closeSheet }, '×')),
     h('div', { class: 'body' }, ...body));
   const el = h('div', { class: 'shade', onclick: (e) => e.target === el && closeSheet() }, box);
   current = { el, onclose };

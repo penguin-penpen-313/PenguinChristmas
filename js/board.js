@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.min.js';
 import { Batch, G, ease } from './util.js';
 import { MAX_PLAYERS, TOTAL } from './data.js';
+import { t } from './i18n.js';
 
 const W = 1024;
 const H = 680;
@@ -189,11 +190,11 @@ export class Board {
     c.textAlign = 'center';
     c.fillStyle = '#ffe2a3';
     c.font = '700 48px "Kaisei Decol", serif';
-    c.fillText('いま市場にいるペンギン', W / 2, 58);
+    c.fillText(t('boardTitle'), W / 2, 58);
     c.font = '600 25px "Klee One", "Zen Maru Gothic", sans-serif';
     c.fillStyle = '#b9d2c8';
-    c.fillText(`あつめたグッズ(ぜんぶで${TOTAL}種類)`, W / 2, 105);
-    if (this.goal) c.fillText(this.goal, W / 2, H - 32);
+    c.fillText(t('boardSub', TOTAL), W / 2, 105);
+    if (this.goal) c.fillText(this.goal, W / 2, H - 32, W - 40);
     c.strokeStyle = 'rgba(255,226,163,.35)';
     c.lineWidth = 2;
     c.beginPath();

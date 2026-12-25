@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.min.js';
-import { Batch, G, clamp, dotMaterial, paint, seeded, starShape } from './util.js';
+import { Batch, G, clamp, dotMaterial, seeded, starShape } from './util.js';
 import { ITEMS, STALLS } from './data.js';
+import { lang, nameOf } from './i18n.js';
 import { itemGeometry } from './items3d.js';
 import { Penguin } from './penguin.js';
 
@@ -18,13 +19,34 @@ const at = (i, r) => {
 };
 export const treeRadius = (y) => clamp(2.75 * (1 - (y - 0.7) / (TREE_H - 0.5)), 0, 2.75);
 
+// ツリーがペンギンを隠さないためのカメラの決まり。
+// ペンギンから yaw の向きへ下がったとき、ツリーにぶつかるまで何メートルあるか(ぶつからなければ99)
+const TREE_CLEAR = 3.2;
+export function treeRoom(x, z, yaw) {
+  const along = x * Math.sin(yaw) + z * Math.cos(yaw);
+  const q = TREE_CLEAR ** 2 - (x * x + z * z - along * along);
+  return along >= 0 || q <= 0 ? 99 : Math.max(0, -along - Math.sqrt(q));
+}
+// カメラが葉や飾りの中に入りそうなら、外側へ押し出す
+export function outOfTree(p) {
+  const r = Math.hypot(p.x, p.z);
+  const min = p.y > TREE_H + 1.5 ? 0 : treeRadius(p.y) + 1.05;
+  if (r >= min) return;
+  const k = min / (r || 1);
+  p.x = r ? p.x * k : min;
+  p.z *= k;
+}
+
 const solids = []; // 歩けない円 {x,z,r}
+let gateLimit = 15.8; // 入口の道で行ける外側の端
+export const setGateLimit = (z) => (gateLimit = z);
+export const GATE = { out: 15.8, inside: 13.1 }; // 着いた直後の端と、一度市場に入ってからの端(門の少し外)
 
 // 歩いた先を、入れる場所まで押し戻す
 export function walkable(x, z) {
   if (z > R_WALK - 0.4 && Math.abs(x) < 1.6) {
     x = clamp(x, -1.35, 1.35);
-    z = Math.min(z, 15.8);
+    z = Math.min(z, gateLimit);
   } else {
     const r = Math.hypot(x, z);
     if (r > R_WALK) {
@@ -160,22 +182,23 @@ function signTexture() {
     while (c.measureText(text).width > max && (size -= 2) > 12);
     c.fillText(text, x, y);
   };
+  // 大きなドイツ語の下に、選んでいる言語の名前。ドイツ語のときは1行だけ
+  const words = (big, small, x, y, s1, s2) => {
+    c.fillStyle = '#fff6e0';
+    fit(big, '700 $px "Grenze Gotisch", serif', s1, x, y + (small ? 70 : 98), 460);
+    c.fillStyle = '#ffe2a3';
+    if (small) fit(small, '700 $px "Kaisei Decol", serif', s2, x, y + 142, 450);
+  };
   const draw = () => {
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     STALLS.forEach((s, i) => {
       const dark = s.id === 'los' ? s.colors[1] : s.colors[0];
       const [x, y] = board(i, dark);
-      c.fillStyle = '#fff6e0';
-      fit(s.de, '700 $px "Grenze Gotisch", serif', 88, x, y + 70, 460);
-      c.fillStyle = '#ffe2a3';
-      fit(s.ja, '700 $px "Kaisei Decol", serif', 48, x, y + 142, 440);
+      words(s.de, lang === 'de' ? '' : nameOf(s), x, y, 88, 48);
     });
     const [x, y] = board(10, '#17483a');
-    c.fillStyle = '#fff6e0';
-    fit('Weihnachtsmarkt', '700 $px "Grenze Gotisch", serif', 80, x, y + 70, 460);
-    c.fillStyle = '#ffe2a3';
-    fit('ペンギンのクリスマスマーケット', '700 $px "Kaisei Decol", serif', 40, x, y + 142, 460);
+    words('Weihnachtsmarkt', { ja: 'ペンギンのクリスマスマーケット', en: 'Penguin Christmas Market', de: 'der Pinguine' }[lang], x, y, 80, 40);
     map.needsUpdate = true;
   };
   draw();
@@ -357,9 +380,8 @@ function bigTree() {
   }
   b.add(G.ext(starShape(0.62, 0.27), 0.16), '#ffd44f', 0, TREE_H + 0.62, 0, { k: 2.4 });
   b.add(G.ext(starShape(0.62, 0.27), 0.16), '#ffd44f', 0, TREE_H + 0.62, 0, { k: 2.4, r: [0, Math.PI / 2, 0] });
-  const solid = b.mesh(paint.clone());
-  g.add(solid);
-  return { group: g, mats: [mat, solid.material] };
+  g.add(b.mesh());
+  return g;
 }
 
 function dots(list, mat) {
@@ -528,8 +550,7 @@ export function buildWorld() {
   });
 
   // ツリーと電飾
-  const tree = bigTree();
-  scene.add(tree.group);
+  scene.add(bigTree());
   solids.push({ x: 0, z: 0, r: R_TREE });
   const bulbs = [];
   const colors = ['#ffcf6b', '#ffcf6b', '#ff6a55', '#7fd4ff', '#ffcf6b', '#8dffb0'];
@@ -611,7 +632,6 @@ export function buildWorld() {
   // みんなの成果でツリーが明るくなる。lit=豆電球(グッズの合計)、warm=全体の明るさ(カードの枚数)。どちらも0〜1
   const glow = { lit: 0, warm: 0, litNow: 0, warmNow: 0 };
 
-  let fade = 1;
   return {
     setGlow(g) {
       Object.assign(glow, g);
@@ -620,9 +640,6 @@ export function buildWorld() {
     spots,
     boardAt: at(1, 12.5),
     redrawSigns: sign.draw,
-    get seeThrough() {
-      return fade < 0.9;
-    },
     nearest(x, z) {
       let best = null;
       let bd = 1;
@@ -660,25 +677,6 @@ export function buildWorld() {
       const a = Math.round(Math.atan2(focus.x, focus.z) / (Math.PI / 6));
       const p = at(a, 11.2);
       shopLight.position.lerp(new THREE.Vector3(p.x, 1.9, p.z), Math.min(1, dt * 5));
-      // ツリーがペンギンを隠すときは透かす
-      const cx = camera.position.x;
-      const cz = camera.position.z;
-      const dx = focus.x - cx;
-      const dz = focus.z - cz;
-      const u = clamp(-(cx * dx + cz * dz) / (dx * dx + dz * dz || 1), 0, 1);
-      const near = Math.hypot(cx + dx * u, cz + dz * u);
-      const h = camera.position.y + (focus.y - camera.position.y) * u;
-      const hide = focus.fade !== false && near < treeRadius(h) + 1.1; // 飾りのぶん、葉より外側から透かし始める
-      fade += ((hide ? 0.16 : 1) - fade) * Math.min(1, dt * 7);
-      for (const m of tree.mats) {
-        const clear = fade < 0.985;
-        if (m.transparent !== clear) {
-          m.transparent = clear;
-          m.depthWrite = !clear;
-          m.needsUpdate = true;
-        }
-        m.opacity = clear ? fade : 1;
-      }
     },
   };
 }

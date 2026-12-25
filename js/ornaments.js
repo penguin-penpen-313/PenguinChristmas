@@ -2,7 +2,6 @@ import * as THREE from '../vendor/three.min.js';
 import { Batch, G, dotMaterial, hash, heartShape, paint, starShape } from './util.js';
 import { treeRadius } from './world.js';
 
-export const TYPES = ['まる', '星', 'ハート', 'ベル'];
 export const COLORS = ['#e0283c', '#f2b632', '#3f8fe0', '#35b06a', '#c65bd0', '#f4f6ff'];
 const MAX = 120;
 
@@ -35,6 +34,7 @@ const SHAPES = [
 export class Ornaments {
   constructor(scene) {
     this.cards = [];
+    this.picked = null;
     this.spots = Array.from({ length: 180 }, (_, i) => {
       const y = 1.35 + 6.4 * (1 - Math.sqrt(1 - (i + 0.5) / 180));
       const a = i * 2.39996;
@@ -67,6 +67,8 @@ export class Ornaments {
   }
   set(cards) {
     this.cards = cards.slice(0, MAX);
+    // 読みなおすと中身が作り直されるので、選んでいるカードはidで引きつぐ
+    this.picked = this.cards.find((c) => c.id === this.picked?.id) || null;
     const used = new Set();
     // 古い順に場所を取るので、新しいカードが増えても前のカードは動かない
     for (const c of [...this.cards].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1))) {
@@ -97,7 +99,7 @@ export class Ornaments {
       const { x, y, z } = c.pos;
       this.o.position.set(x, y, z);
       this.o.rotation.set(0, Math.atan2(x, z) + Math.sin(t * 0.9 + x * 5) * 0.18, Math.sin(t * 1.3 + y * 4) * 0.05);
-      this.o.scale.setScalar(c === this.picked ? 2 : 1.5);
+      this.o.scale.setScalar(c === this.picked ? 2 + Math.sin(t * 3) * 0.08 : 1.5);
       this.o.updateMatrix();
       m.setMatrixAt(n[k], this.o.matrix);
       m.setColorAt(n[k]++, col.set(COLORS[c.color] || COLORS[0]));
@@ -108,10 +110,7 @@ export class Ornaments {
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
     });
   }
-  // hidden: ツリーを透かしているあいだは飾りもかくす(カメラが飾りの中に入るのを防ぐ)
-  update(t, near, hidden) {
-    this.glow.visible = !hidden;
-    for (const m of this.meshes) m.visible = !hidden;
+  update(t, near) {
     this.glow.material.uniforms.t.value = t;
     if (near && this.cards.length) this.#layout(t);
   }
