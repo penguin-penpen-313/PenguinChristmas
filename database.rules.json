@@ -1,0 +1,104 @@
+{
+  "rules": {
+    // 管理者: コンソールで admins/{ユーザーID} = true と手で書いた人だけ
+    "admins": {
+      "$u": { ".read": "auth != null && auth.uid === $u" }
+    },
+
+    // BAN された人の一覧。書けるのは管理者だけ、本人は自分の分だけ読める
+    "bans": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      "$u": {
+        ".read": "auth != null && auth.uid === $u",
+        ".write": "auth != null && root.child('admins').child(auth.uid).val() === true",
+        ".validate": "newData.hasChildren(['name', 'at'])"
+      }
+    },
+
+    // NGワードで止められた回数。BAN するかどうかは管理者がこれを見て決める
+    "flags": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      "$u": {
+        ".write": "auth != null && ((auth.uid === $u && newData.exists()) || root.child('admins').child(auth.uid).val() === true)",
+        ".validate": "newData.child('name').isString() && newData.child('name').val().length <= 10 && newData.child('n').val() === (data.exists() ? data.child('n').val() : 0) + 1"
+      }
+    },
+
+    "rooms": {
+      "main": {
+        // みんなで集めたグッズの合計。1ずつしか増やせない
+        "goods": {
+          ".read": "auth != null",
+          ".write": "auth != null && !root.child('bans').child(auth.uid).exists() && newData.isNumber() && newData.val() === (data.exists() ? data.val() : 0) + 1"
+        },
+
+        // 席は s00〜s19 の20個だけ。だから21羽目は入れない
+        "players": {
+          ".read": "auth != null && !root.child('bans').child(auth.uid).exists()",
+          "$slot": {
+            ".write": "auth != null && $slot.matches(/^s[01][0-9]$/) && ((!newData.exists() && root.child('admins').child(auth.uid).val() === true) || (!root.child('bans').child(auth.uid).exists() && (!data.exists() || data.child('uid').val() === auth.uid || data.child('seen').val() < now - 120000)))",
+            ".validate": "newData.hasChildren(['uid', 'sid', 'name', 'sp', 'cnt', 'x', 'z', 'seen']) && newData.child('uid').val() === auth.uid && (!data.exists() || data.child('sid').val() !== newData.child('sid').val() || (data.child('name').val() === newData.child('name').val() && data.child('sp').val() === newData.child('sp').val()))",
+            "uid": { ".validate": "newData.isString()" },
+            "sid": { ".validate": "newData.isString() && newData.val().length <= 12" },
+            "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 10" },
+            "sp": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 18 && newData.val() % 1 === 0" },
+            "cnt": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 30 && newData.val() % 1 === 0" },
+            "x": { ".validate": "newData.isNumber() && newData.val() > -20 && newData.val() < 20" },
+            "z": { ".validate": "newData.isNumber() && newData.val() > -20 && newData.val() < 20" },
+            "seq": { ".validate": "newData.isNumber()" },
+            "path": { ".validate": "newData.isString() && newData.val().length <= 700" },
+            "seen": { ".validate": "newData.val() === now" },
+            "eq": { "$k": { ".validate": "$k.matches(/^[hnd]$/) && newData.isString() && newData.val().length <= 12" } },
+            "act": {
+              "k": { ".validate": "newData.isString() && newData.val().length <= 8" },
+              "i": { ".validate": "newData.isString() && newData.val().length <= 12" },
+              "n": { ".validate": "newData.isNumber()" },
+              "f": { ".validate": "newData.isNumber()" },
+              "$other": { ".validate": false }
+            },
+            "ask": {
+              "to": { ".validate": "newData.isString() && newData.val().length <= 40" },
+              "t": { ".validate": "newData.isString() && newData.val().length <= 30" },
+              "$other": { ".validate": false }
+            },
+            "$other": { ".validate": false }
+          }
+        },
+
+        // 1対1の交換。a=さそった人 b=さそわれた人、pa / pb はそれぞれの出し物。
+        // ok には「aの品|bの品」という組み合わせを書く。出し物を変えると ok が合わなくなり、自動で確認しなおしになる。
+        "trades": {
+          "$t": {
+            ".read": "auth != null && (!data.exists() || data.child('a').val() === auth.uid || data.child('b').val() === auth.uid)",
+            ".write": "auth != null && ((!data.exists() && !root.child('bans').child(auth.uid).exists() && newData.child('a').val() === auth.uid && newData.child('b').val() !== auth.uid && newData.child('st').val() === 'ask' && !newData.child('pa').exists() && !newData.child('pb').exists()) || (data.exists() && !newData.exists() && (data.child('a').val() === auth.uid || data.child('b').val() === auth.uid) && (data.child('st').val() === 'no' || data.child('st').val() === 'busy' || (data.child('pa/got').val() === true && data.child('pb/got').val() === true))))",
+            ".validate": "newData.hasChildren(['a', 'b', 'an', 'bn', 'at', 'st'])",
+            "a": { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "b": { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "an": { ".validate": "newData.isString() && newData.val().length <= 10" },
+            "bn": { ".validate": "newData.isString() && newData.val().length <= 10" },
+            "at": { ".validate": "newData.isNumber()" },
+            "st": {
+              ".write": "auth != null && data.exists() && data.val() !== 'done' && ((data.parent().child('a').val() === auth.uid && newData.val() === 'no') || (data.parent().child('b').val() === auth.uid && (newData.val() === 'no' || (data.val() === 'ask' && (newData.val() === 'open' || newData.val() === 'busy')))) || ((data.parent().child('a').val() === auth.uid || data.parent().child('b').val() === auth.uid) && data.val() === 'open' && newData.val() === 'done' && newData.parent().child('pa/ok').val() === newData.parent().child('pa/o').val() + '|' + newData.parent().child('pb/o').val() && newData.parent().child('pb/ok').val() === newData.parent().child('pa/ok').val()))",
+              ".validate": "newData.val().matches(/^(ask|open|no|busy|done)$/)"
+            },
+            "pa": {
+              ".write": "auth != null && data.parent().child('a').val() === auth.uid && (data.parent().child('st').val() === 'open' || (data.parent().child('st').val() === 'done' && newData.child('o').val() === data.child('o').val() && newData.child('ok').val() === data.child('ok').val()))",
+              "o": { ".validate": "newData.isString() && newData.val().length <= 12" },
+              "ok": { ".validate": "newData.isString() && newData.val().length <= 25" },
+              "got": { ".validate": "newData.val() === true && newData.parent().parent().child('st').val() === 'done'" },
+              "$other": { ".validate": false }
+            },
+            "pb": {
+              ".write": "auth != null && data.parent().child('b').val() === auth.uid && (data.parent().child('st').val() === 'open' || (data.parent().child('st').val() === 'done' && newData.child('o').val() === data.child('o').val() && newData.child('ok').val() === data.child('ok').val()))",
+              "o": { ".validate": "newData.isString() && newData.val().length <= 12" },
+              "ok": { ".validate": "newData.isString() && newData.val().length <= 25" },
+              "got": { ".validate": "newData.val() === true && newData.parent().parent().child('st').val() === 'done'" },
+              "$other": { ".validate": false }
+            },
+            "$other": { ".validate": false }
+          }
+        }
+      }
+    }
+  }
+}

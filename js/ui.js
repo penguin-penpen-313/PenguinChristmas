@@ -1,0 +1,82 @@
+// 画面部品。文字はすべて textContent で入れるので、名前やメッセージに HTML を書かれても安全。
+
+export function h(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'class') e.className = v;
+    else if (k === 'style') for (const [n, x] of Object.entries(v)) e.style.setProperty(n, x);
+    else if (k in e && k !== 'list') e[k] = v;
+    else e.setAttribute(k, v);
+  }
+  e.append(...kids.flat().filter((x) => x !== null && x !== undefined && x !== false));
+  return e;
+}
+
+const PATHS = {
+  bag: 'M5 8h14l1 12H4L5 8zM9 8V6a3 3 0 0 1 6 0v2',
+  sound: 'M4 9v6h4l5 4V5L8 9H4zM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11',
+  mute: 'M4 9v6h4l5 4V5L8 9H4zM17 9.500l5 5M22 9.500l-5 5',
+  shield: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6l7-3zM9 12l2 2 4-4',
+  exit: 'M10 4H5v16h5M14 8l4 4-4 4M18 12H9',
+};
+export function icon(name) {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', '0 0 24 24');
+  s.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('d', PATHS[name]);
+  s.append(p);
+  return s;
+}
+
+const root = document.getElementById('ui');
+export const mount = (e) => (root.append(e), e);
+
+const toasts = h('div', { class: 'toasts', role: 'status' });
+export const clearToasts = () => toasts.replaceChildren();
+export function toast({ title, text, img, button, onclick, ms = 3200 }) {
+  if (!toasts.isConnected) root.append(toasts);
+  root.append(toasts);
+  while (toasts.children.length > 1) toasts.firstChild.remove();
+  const e = h('div', { class: 'toast' }, img && h('img', { src: img, alt: '' }), h('div', {}, title && h('b', {}, title), text && h('span', {}, text)),
+    button && h('button', { class: 'btn small', onclick: () => (e.remove(), onclick()) }, button));
+  toasts.append(e);
+  setTimeout(() => e.remove(), button ? ms + 3000 : ms);
+}
+
+let current = null;
+export const sheetOpen = () => !!current;
+export function closeSheet() {
+  if (!current) return;
+  const c = current;
+  current = null;
+  c.el.remove();
+  c.onclose?.();
+}
+// 下から出るパネル。colors を渡すとお店の日よけ柄が付く。
+export function sheet({ title, sub, colors, onclose }, ...body) {
+  closeSheet();
+  clearToasts();
+  const box = h('div', { class: 'sheet', role: 'dialog', 'aria-label': title },
+    colors && h('div', { class: 'awning', style: { '--a': colors[0], '--b': colors[1] } }),
+    h('header', {}, h('h2', {}, title, sub && h('small', {}, sub)), h('button', { class: 'close', 'aria-label': 'とじる', onclick: closeSheet }, '×')),
+    h('div', { class: 'body' }, ...body));
+  const el = h('div', { class: 'shade', onclick: (e) => e.target === el && closeSheet() }, box);
+  current = { el, onclose };
+  root.append(el);
+  return box;
+}
+
+export function setBody(box, ...body) {
+  const b = box.querySelector('.body');
+  const y = b.scrollTop;
+  b.replaceChildren(...body.flat().filter(Boolean));
+  b.scrollTop = y;
+}
+
+export const choice = (name, label, list, value, onpick, dot) =>
+  h('fieldset', {}, h('legend', {}, label), h('div', { class: 'chips' }, list.map((x, i) =>
+    h('label', {}, h('input', { type: 'radio', name, value: i, checked: i === value, onchange: () => onpick(i), 'aria-label': dot ? `${label} ${i + 1}` : x }),
+      dot ? h('i', { class: 'dot', style: { '--k': x } }) : h('i', {}, x)))));

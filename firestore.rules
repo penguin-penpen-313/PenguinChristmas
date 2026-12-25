@@ -1,0 +1,42 @@
+rules_version = '2';
+
+// Firestore に置くのはオーナメントカードと、カードを書けない人(BAN)の一覧だけ。
+// 位置・入室・交換は Realtime Database 側(database.rules.json)。
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    function isBanned() {
+      return exists(/databases/$(database)/documents/bans/$(request.auth.uid));
+    }
+    function isText(v, max) {
+      return v is string && v.size() > 0 && v.size() <= max;
+    }
+
+    // 管理者はコンソールで admins/{ユーザーID} を手で作る。ゲームからは増やせない。
+    match /admins/{uid} {
+      allow read, write: if false;
+    }
+    match /bans/{uid} {
+      allow create, update, delete: if isAdmin();
+    }
+
+    // オーナメントは1人3枚まで。はずせるのは書いた本人と管理者だけ。書きかえは不可。
+    match /rooms/main/ornaments/{id} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
+        && !isBanned()
+        && id.matches('^' + request.auth.uid + '_[0-2]$')
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'text', 'type', 'color', 'at'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.at == request.time
+        && isText(request.resource.data.name, 10)
+        && isText(request.resource.data.text, 60)
+        && request.resource.data.type is int && request.resource.data.type >= 0 && request.resource.data.type < 4
+        && request.resource.data.color is int && request.resource.data.color >= 0 && request.resource.data.color < 6;
+      allow delete: if request.auth != null && (resource.data.uid == request.auth.uid || isAdmin());
+    }
+  }
+}
