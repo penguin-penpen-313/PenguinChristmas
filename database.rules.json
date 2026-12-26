@@ -50,12 +50,12 @@
               "f": { ".validate": "newData.isNumber()" },
               "$other": { ".validate": false }
             },
-            // ツリーの飾り。1人10個(o0〜o9)。i=グッズ p=場所(0〜399) t=メッセージ c=灯りの色 at=飾った時刻
+            // ツリーの飾り。1人200個(o0〜o199)。i=グッズ p=場所(0〜399) t=メッセージ c=灯りの色 at=飾った時刻
             // 席の下にあるので、席が消えると飾りも消える。管理者はほかの人の飾りをはずせる
             "tree": {
               "$k": {
                 ".write": "auth != null && !newData.exists() && root.child('admins').child(auth.uid).val() === true",
-                ".validate": "$k.matches(/^o[0-9]$/) && newData.hasChildren(['i', 'p', 'c', 'at'])",
+                ".validate": "$k.matches(/^o(1[0-9][0-9]|[1-9]?[0-9])$/) && newData.hasChildren(['i', 'p', 'c', 'at'])",
                 "i": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 12" },
                 "p": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 400 && newData.val() % 1 === 0" },
                 "t": { ".validate": "newData.isString() && newData.val().length <= 60" },

@@ -248,7 +248,7 @@ export class Ornaments {
     this.bow.instanceMatrix.needsUpdate = true;
     this.bow.instanceColor.needsUpdate = true;
     for (const a of [position, color, dot]) a.needsUpdate = true;
-    this.glow.geometry.setDrawRange(0, this.bows);
+    this.glow.geometry.setDrawRange(0, Math.min(this.bows, MAX));
   }
 
   // 画面座標(px)にいちばん近い、手前側の飾り

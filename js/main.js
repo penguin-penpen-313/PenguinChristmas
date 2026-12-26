@@ -1778,9 +1778,11 @@ function updateGaze(dt) {
 
 // ---------- 飾る ----------
 // 1) 雑貨とメッセージをえらぶ → 2) ツリーの上で場所をえらぶ
+const treeFull = () => ornaments.cards.length >= TREE.total; // みんなの分を合わせて、もういっぱい
 function hangSheet() {
   const mine = Object.keys(net.tree).length;
   const only = (title, text) => sheet({ title }, h('p', {}, text), h('button', { class: 'btn', onclick: closeSheet }, t('ok')));
+  if (treeFull()) return only(t('treeFull'), t('treeFullText', TREE.total, mine));
   if (mine >= TREE.each) return only(t('hungMax', TREE.each), t('hungMaxText'));
   const list = DECO.filter((i) => inHand(i.id) > 0);
   if (!list.length) return only(t('hungNone'), t('hungNoneText'));
@@ -1815,7 +1817,7 @@ function hangSheet() {
     startPlace({ item, text: body, color });
   } }, t('toPlace'));
   sheet({ title: t('hangTitle') }, book, name, h('div', {}, h('label', { htmlFor: 'card' }, t('hangText')), text, left),
-    choice('color', t('hangColor'), COLORS, color, (i) => (color = i), true), go, h('p', { class: 'hint' }, t('hangInfo', TREE.each, mine)));
+    choice('color', t('hangColor'), COLORS, color, (i) => (color = i), true), go, h('p', { class: 'hint' }, t('hangInfo', TREE.total, ornaments.cards.length, mine)));
 }
 // p.key があれば、もう飾ってある物を動かす
 function startPlace(p) {
@@ -1840,6 +1842,8 @@ async function hangHere() {
   const spot = ornaments.preview?.spot;
   if (!p || spot === null || spot === undefined) return;
   endPlace();
+  // 場所をえらんでいるあいだに、ほかの人の飾りでいっぱいになった
+  if (!p.key && treeFull()) return void toast({ title: t('treeFull'), text: t('treeFullText', TREE.total, Object.keys(net.tree).length) });
   try {
     const k = p.key ? (await net.move(p.k, spot), p.k) : await net.hang({ ...p, spot });
     if (!me) return;

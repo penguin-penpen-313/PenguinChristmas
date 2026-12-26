@@ -294,10 +294,11 @@ export const drawPrice = (price) => Math.ceil(price / 2); // にぎわいの店�
 export const GROUND = { every: 28, max: 3 };
 
 // ツリー: 飾れる場所の数、1人が飾れる数、メッセージの長さ。変えるときは database.rules.json の同じ数字も直す。
+// total: みんなで合わせて飾れる数(spots より少なくする)。こちらは画面の側だけで見ている
 // low〜high: 飾りが0個のときの高さと、いっぱい(full 個)のときの高さ(メートル)。ペンギンの背は1メートル。
 // party: この高さから、1メートル育つたびにお祝い。fire は花火つきの高さ
 // gifts: はじめてその高さをこえたときの記念品 [メートル, グッズ]
-export const TREE = { spots: 400, each: 10, text: 60, low: 3, high: 15, full: 200, party: 4, fire: [8, 10, 12, 15], gifts: [[5, 'spitze'], [6, 'schnuppe'], [7, 'krone']] };
+export const TREE = { spots: 400, each: 200, total: 200, text: 60, low: 3, high: 15, full: 200, party: 4, fire: [8, 10, 12, 15], gifts: [[5, 'spitze'], [6, 'schnuppe'], [7, 'krone']] };
 export const treeHeight = (n) => TREE.low + (TREE.high - TREE.low) * Math.min(1, n / TREE.full) ** 0.6;
 
 // おしゃべり: 1回の文字数(database.rules.json の say の数字も同じにする)、つぎに話せるまでの秒数
