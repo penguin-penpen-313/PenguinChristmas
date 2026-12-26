@@ -1,7 +1,7 @@
 // 音はすべてその場で合成する(音源ファイルなし)。曲は著作権の切れたドイツのクリスマスキャロル。
 const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const hz = (n) => {
-  const m = /^([A-G])(b|#)?(\d)$/.exec(n);
+  const m = /^([A-G])([b#])?(\d)$/.exec(n);
   return 440 * 2 ** ((NOTE[m[1]] + (m[2] === 'b' ? -1 : m[2] ? 1 : 0) + (m[3] - 4) * 12 - 9) / 12);
 };
 const parse = (s) => s.trim().split(/\s+/).map((t) => {
@@ -106,6 +106,25 @@ export class Audio {
     else if (name === 'get') seq([['C5', 0], ['E5', 0.1], ['G5', 0.2], ['C6', 0.3], ['E6', 0.42]], 0.16, 0.9);
     else if (name === 'all') seq(['C5', 'E5', 'G5', 'C6', 'G5', 'C6', 'E6', 'G6'].map((n, i) => [n, i * 0.14]), 0.17, 1.4);
     else if (name === 'clink') seq([['E7', 0], ['B7', 0.015], ['G6', 0.12], ['C7', 0.2]], 0.12, 0.8);
+    else if (name === 'grow') seq(['G5', 'B5', 'D6', 'G6', 'B6', 'D7'].map((n, i) => [n, i * 0.09]), 0.12, 1.1);
+    else if (name === 'mood') seq(['E5', 'B5', 'F#6', 'G#6', 'B6'].map((n, i) => [n, i * 0.22]), 0.07, 1.8);
+    else if (name === 'market') seq([['C6', 0], ['G5', 0.18], ['E6', 0.36], ['C6', 0.54]], 0.12, 1.2);
+    else if (name === 'win') seq([['G5', 0], ['C6', 0.07], ['E6', 0.14], ['G6', 0.21], ['C7', 0.3]], 0.14, 0.7);
+    else if (name === 'boss') seq([['D4', 0], ['D4', 0.16], ['A#4', 0.32]], 0.2, 0.5);
+    else if (name === 'bell') seq([['E6', 0], ['E7', 0.01], ['B6', 0.02], ['E6', 0.42], ['E7', 0.43]], 0.2, 1.6);
+    else if (name === 'tick') this.#noise(t, 0.025, 2600, 0.16);
+    else if (name === 'splash') this.#noise(t, 0.16, 700, 0.2);
+    else if (name === 'crack') {
+      for (const d of [0, 0.05, 0.08]) this.#noise(t + d, 0.04, 3400, 0.26);
+    } else if (name === 'can') {
+      this.#noise(t, 0.06, 1800, 0.22);
+      seq([['F#6', 0], ['C7', 0.05]], 0.06, 0.16);
+    } else if (name === 'bonk') {
+      this.#noise(t, 0.09, 240, 0.4);
+      seq([['A4', 0]], 0.12, 0.18);
+    }
+    else if (name === 'vanish') seq(['E7', 'C7', 'A6', 'G6', 'E6', 'C6'].map((n, i) => [n, i * 0.13]), 0.06, 1.2);
+    else if (name === 'sleigh') for (let i = 0; i < 16; i++) seq([['E7', i * 0.17], ['A7', i * 0.17 + 0.02]], 0.05 * Math.sin(((i + 1) / 17) * Math.PI) + 0.01, 0.22);
     else if (name === 'miss') this.#noise(t, 0.12, 300, 0.14);
     else if (name === 'pop') this.#noise(t, 0.07, 1400, 0.3);
     else if (name === 'hit') {

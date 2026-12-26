@@ -18,5 +18,5 @@ export const firebaseConfig = {
   appId: "1:55508414061:web:fac86897eb654da5b25964"
 };
 
-// 部屋の名前。firestore.rules と database.rules.json の room 名とそろえること。
+// 部屋の名前。database.rules.json の room 名とそろえること。
 export const ROOM = 'main';

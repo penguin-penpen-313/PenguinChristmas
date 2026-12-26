@@ -11,7 +11,6 @@ export function adminSheet(net) {
       h('button', { class: 'btn', onclick: () => navigator.clipboard?.writeText(net.uid).then(() => toast({ title: t('adCopied') })) }, t('adCopy')),
       h('p', {}, t('adWhere')),
       h('p', { class: 'hint' }, t('adRt')),
-      h('p', { class: 'hint' }, t('adFs')),
       h('p', { class: 'hint' }, t('adIdNote')));
     return;
   }

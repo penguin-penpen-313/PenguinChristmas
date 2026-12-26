@@ -1,5 +1,7 @@
 import * as THREE from '../vendor/three.min.js';
+import { MORE } from './goods3d.js';
 import { Batch, G, glass, heartShape, paint, starShape } from './util.js';
+import { WARES, WARES_ON } from './wares3d.js';
 
 const PI = Math.PI;
 const WOOD = '#b98350';
@@ -24,8 +26,10 @@ const tinyTree = (b, x, y, z, s) => {
   for (let i = 0; i < 3; i++) b.add(G.cone(0.16 - i * 0.04, 0.16, 7), '#2f7d4f', x, y + (0.08 + i * 0.09) * s, z, { s });
 };
 
-// それぞれ自由な寸法で組み立て、最後に「最大辺=1・底が0」へそろえる。
+// それぞれ自由な寸法で組み立て、最後に「最大辺=1・底が0」へそろえる。追加の雑貨は goods3d.js、入れかわりで出る店の物は wares3d.js。
 const BUILD = {
+  ...MORE,
+  ...WARES,
   gluehwein(b) {
     mugShape(b, '#b3202c', '#5d0f1e');
     b.add(G.cyl(0.13, 0.13, 0.03, 14), '#ff9d2e', -0.08, 0.63, 0.05, { r: [0.5, 0, 0.3] });
@@ -321,6 +325,7 @@ const BUILD = {
 
 // 身につける物は「背の高さ1のペンギン」の座標で直接つくる。
 const WEAR = {
+  ...WARES_ON,
   muetze(b) {
     b.add(G.tor(0.19, 0.048, 8, 20), '#ffffff', 0, 0.925, -0.01, { r: [PI / 2 - 0.12, 0, 0] });
     b.add(G.cone(0.19, 0.24, 14), '#c0202f', 0, 1.04, -0.025, { r: [-0.18, 0, 0] });
@@ -360,10 +365,11 @@ function parts(id) {
   if (ball) geo.boundingBox.union(new THREE.Box3().setFromBufferAttribute(ball.attributes.position));
   const { min, max } = geo.boundingBox;
   const s = 1 / Math.max(max.x - min.x, max.y - min.y, max.z - min.z);
+  const h = (max.y - min.y) * s; // このあと min と max は書きかわるので、先に測る
   const move = new THREE.Matrix4().makeScale(s, s, s).multiply(new THREE.Matrix4().makeTranslation(-(min.x + max.x) / 2, -min.y, -(min.z + max.z) / 2));
   geo.applyMatrix4(move);
   geo.computeBoundingSphere();
-  const out = { geo };
+  const out = { geo, h };
   if (ball) out.glass = ball.applyMatrix4(move);
   cache.set(id, out);
   return out;
@@ -380,6 +386,7 @@ export function itemModel(id, size = 1) {
   return g;
 }
 export const itemGeometry = (id) => parts(id).geo;
+export const itemParts = parts; // { geo, h: 高さ, glass: ガラスの部分(あれば) }
 
 const wearCache = new Map();
 export function wearModel(id) {
@@ -392,6 +399,7 @@ export function wearModel(id) {
 }
 
 // 図鑑やお店の画面に使う絵は、同じ3Dモデルを撮影して作る(撮影用の描画領域は使い終えたら捨てる)。
+// 種類が多いので、画面が止まらないよう少しずつ撮る。戻り値の表は、撮れた分から埋まっていく。
 export function makeIcons(ids, px = 176) {
   const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   r.setPixelRatio(1);
@@ -405,15 +413,22 @@ export function makeIcons(ids, px = 176) {
   cam.position.set(0.75, 1.15, 2.5);
   cam.lookAt(0, 0.44, 0);
   const out = {};
-  for (const id of ids) {
-    const m = itemModel(id, 0.98);
-    m.position.y = 0.46 - new THREE.Box3().setFromObject(m).max.y / 2;
-    scene.add(m);
-    r.render(scene, cam);
-    out[id] = r.domElement.toDataURL('image/png');
-    scene.remove(m);
-  }
-  r.dispose();
-  r.forceContextLoss();
+  const rest = [...ids];
+  const step = () => {
+    const until = performance.now() + 12;
+    while (rest.length && performance.now() < until) {
+      const id = rest.shift();
+      const m = itemModel(id, 0.98);
+      m.position.y = 0.46 - parts(id).h * 0.49;
+      scene.add(m);
+      r.render(scene, cam);
+      out[id] = r.domElement.toDataURL('image/png');
+      scene.remove(m);
+    }
+    if (rest.length) return setTimeout(step, 8);
+    r.dispose();
+    r.forceContextLoss();
+  };
+  step();
   return out;
 }

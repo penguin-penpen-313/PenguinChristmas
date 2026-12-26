@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.min.js';
-import { G, angleDiff, clamp, ease } from './util.js';
+import { G, angleDiff, clamp, ease, twoLines } from './util.js';
 import { ITEM } from './data.js';
 import { itemModel, wearModel } from './items3d.js';
 
@@ -392,28 +392,30 @@ const shadowGeo = new THREE.CircleGeometry(0.33, 20).rotateX(-Math.PI / 2);
 
 function nameTag(text, mine) {
   const cv = document.createElement('canvas');
-  cv.width = 512;
-  cv.height = 96;
   const c = cv.getContext('2d');
+  const font = (px) => (c.font = `700 ${px}px "Zen Maru Gothic", sans-serif`);
+  const wide = (t, px) => (font(px), c.measureText(t).width);
+  // 長い名前は2行に。それでも入らなければ字を小さくする
+  const lines = wide(text, 44) > 600 ? twoLines(text) : [text];
   let size = 54;
-  const font = () => (c.font = `700 ${size}px "Zen Maru Gothic", sans-serif`);
-  font();
-  while (c.measureText(text).width > 480 && size > 20) {
-    size -= 2;
-    font();
-  }
+  while (size > 24 && lines.some((l) => wide(l, size) > 600)) size -= 2;
+  cv.width = 640;
+  cv.height = 36 + 60 * lines.length;
+  font(size);
   c.textAlign = 'center';
   c.textBaseline = 'middle';
   c.lineJoin = 'round';
   c.lineWidth = 13;
   c.strokeStyle = 'rgba(12,18,42,.88)';
-  c.strokeText(text, 256, 50);
+  const y = (i) => 50 + i * 60;
+  lines.forEach((l, i) => c.strokeText(l, 320, y(i)));
   c.fillStyle = mine ? '#ffdf8a' : '#ffffff';
-  c.fillText(text, 256, 50);
+  lines.forEach((l, i) => c.fillText(l, 320, y(i)));
   const map = new THREE.CanvasTexture(cv);
   map.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, fog: false }));
   s.renderOrder = 5;
+  s.userData = { w: cv.width / 512, h: cv.height / 512 };
   return s;
 }
 
@@ -607,9 +609,10 @@ export class Penguin {
     if (this.tag && camera) {
       const d = camera.position.distanceTo(this.root.position);
       const s = clamp(d / 7, 0.55, 2.6) * 1.55;
-      this.tag.scale.set(s, s * (96 / 512), 1);
-      const hat = this.eq.h === 'muetze' ? 0.24 : 0;
-      this.tag.position.y = 1.1 + hat + s * 0.07 + (this.act?.kind === 'joy' ? 0.42 : 0);
+      const { w, h } = this.tag.userData;
+      this.tag.scale.set(s * w, s * h, 1);
+      const hat = this.eq.h === 'muetze' ? 0.24 : ITEM[this.eq.h]?.shop === 'maske' ? 0.2 : 0;
+      this.tag.position.y = 1.1 + hat + s * (h / 2 - 0.024) + (this.act?.kind === 'joy' ? 0.42 : 0);
     }
   }
   dispose() {

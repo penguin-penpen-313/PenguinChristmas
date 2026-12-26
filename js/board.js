@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.min.js';
-import { Batch, G, ease } from './util.js';
+import { Batch, G, ease, twoLines } from './util.js';
 import { MAX_PLAYERS, TOTAL } from './data.js';
 import { t } from './i18n.js';
 
@@ -11,7 +11,8 @@ const TOP = 158;
 const LINE = 49;
 const COL = [44, 544];
 const COLW = 436;
-const FONT = '600 38px "Klee One", "Zen Maru Gothic", sans-serif';
+const FONT = (px) => `600 ${px}px "Klee One", "Zen Maru Gothic", sans-serif`;
+const NAMEW = 306; // 名前に使える幅。のこりがグッズ数
 
 // 掲示板。いま入室している人の名前とグッズ数を、魔法の筆がひとつずつ書いていく。
 // 退出した人の文字は、ほどけるように薄れて消える。
@@ -64,6 +65,7 @@ export class Board {
   }
 
   setGoal(text) {
+    if (text === this.goal) return;
     this.goal = text;
     this.dirty = true;
   }
@@ -109,7 +111,7 @@ export class Board {
         } else if (p.st === 'fade') {
           p.a -= dt / (row.gone ? 1.9 : 0.7);
           this.dirty = true;
-          if (Math.random() < dt * 14) this.#spark(this.#left(p) + Math.random() * this.#width(p), p.y, 1, '#bfe3ff');
+          if (Math.random() < dt * 14) this.#spark(this.#left(p) + Math.random() * this.#fit(p).w, p.y, 1, '#bfe3ff');
           if (p.a <= 0) {
             p.text = '';
             p.st = 'idle';
@@ -138,14 +140,13 @@ export class Board {
     const target = this.rest.clone();
     if (this.job) {
       const p = this.job;
-      const w = this.#width(p);
-      const px = this.#left(p) + w * p.p;
-      this.#local(px, p.y + Math.sin(this.t * 26) * 9, target);
+      const [px, py] = this.#tip(p);
+      this.#local(px, py + Math.sin(this.t * 26) * 9, target);
       if (this.brush.position.distanceTo(target) < 0.3) {
         // 待っている人が多いほど筆が急ぐ
-        p.p += (dt * (250 + this.queue.length * 90)) / Math.max(w, 60);
+        p.p += (dt * (250 + this.queue.length * 90)) / Math.max(this.#fit(p).all, 60);
         this.dirty = true;
-        if (Math.random() < dt * 40) this.#spark(px, p.y, 1);
+        if (Math.random() < dt * 40) this.#spark(px, py, 1);
         if (p.p >= 1) {
           p.p = 1;
           p.st = 'idle';
@@ -162,12 +163,30 @@ export class Board {
       this.draw();
     }
   }
-  #width(p) {
-    this.c.font = FONT;
-    return Math.min(this.c.measureText(p.text).width, p.k ? 135 : 285);
+  // 名前は、入らなければ少し小さく、それでも長ければ2行にする
+  #fit(p) {
+    const wide = (t, px) => ((this.c.font = FONT(px)), this.c.measureText(t).width);
+    let size = p.k ? 34 : 38;
+    let lines = [p.text];
+    if (!p.k && wide(p.text, 28) > NAMEW) {
+      lines = twoLines(p.text);
+      size = 25;
+    }
+    while (size > 16 && lines.some((l) => wide(l, size) > (p.k ? 122 : NAMEW))) size--;
+    const rows = lines.map((t, i) => ({ t, w: wide(t, size), y: p.y + (lines.length > 1 ? (i ? 13 : -12) : 0) }));
+    return { size, rows, w: Math.max(...rows.map((r) => r.w)), all: rows.reduce((s, r) => s + r.w, 0) };
   }
   #left(p) {
-    return p.k ? p.x - this.#width(p) : p.x;
+    return p.k ? p.x - this.#fit(p).w : p.x;
+  }
+  // 筆先の位置。2行のときは、上の行を書きおえてから下の行へ
+  #tip(p) {
+    const f = this.#fit(p);
+    let d = f.all * p.p;
+    for (const r of f.rows) {
+      if (d <= r.w || r === f.rows[f.rows.length - 1]) return [this.#left(p) + Math.min(d, r.w), r.y];
+      d -= r.w;
+    }
   }
   #local(px, py, out) {
     return out.set((px / W - 0.5) * PW, this.plane.position.y - (py / H - 0.5) * PH, 0.05);
@@ -202,41 +221,51 @@ export class Board {
     c.lineTo(W / 2, H - 62);
     c.stroke();
     c.textAlign = 'left';
-    c.font = FONT;
     for (const row of this.rows) {
       if (!row) continue;
       for (const p of row.parts) {
         if (!p.text || p.st === 'wait') continue;
-        const w = this.#width(p);
+        const f = this.#fit(p);
         const x = this.#left(p);
+        c.font = FONT(f.size);
         const color = p.k ? '#ffe08a' : '#f7faf6';
         if (p.st === 'fade') {
-          let cx = x;
-          const chars = [...p.text];
-          chars.forEach((ch, i) => {
-            const t = Math.min(1, Math.max(0, (1 - p.a) * 1.7 - (i / chars.length) * 0.7));
-            c.globalAlpha = 1 - t;
-            c.fillStyle = t > 0 ? '#cfe9ff' : color;
-            c.fillText(ch, cx + Math.sin(i * 2.1 + t * 4) * 7 * t, p.y - t * 24);
-            cx += c.measureText(ch).width;
-          });
+          const all = [...p.text].length;
+          let i = 0;
+          for (const r of f.rows) {
+            let cx = x;
+            for (const ch of r.t) {
+              const t = Math.min(1, Math.max(0, (1 - p.a) * 1.7 - (i / all) * 0.7));
+              c.globalAlpha = 1 - t;
+              c.fillStyle = t > 0 ? '#cfe9ff' : color;
+              c.fillText(ch, cx + Math.sin(i * 2.1 + t * 4) * 7 * t, r.y - t * 24);
+              cx += c.measureText(ch).width;
+              i++;
+            }
+          }
           c.globalAlpha = 1;
           continue;
         }
-        c.save();
-        if (p.p < 1) {
-          c.beginPath();
-          c.rect(x - 6, p.y - 30, w * p.p + 6, 60);
-          c.clip();
-          const g = c.createLinearGradient(x + w * p.p - 90, 0, x + w * p.p, 0);
-          g.addColorStop(0, color);
-          g.addColorStop(1, '#ffd24a');
-          c.fillStyle = g;
-          c.shadowColor = '#ffcf5a';
-          c.shadowBlur = 14;
-        } else c.fillStyle = color;
-        c.fillText(p.text, x, p.y, p.k ? 135 : 285);
-        c.restore();
+        let left = f.all * p.p;
+        for (const r of f.rows) {
+          const w = Math.min(r.w, left);
+          left -= r.w;
+          if (w <= 0) break;
+          c.save();
+          if (w < r.w) {
+            c.beginPath();
+            c.rect(x - 6, r.y - 30, w + 6, 60);
+            c.clip();
+            const g = c.createLinearGradient(x + w - 90, 0, x + w, 0);
+            g.addColorStop(0, color);
+            g.addColorStop(1, '#ffd24a');
+            c.fillStyle = g;
+            c.shadowColor = '#ffcf5a';
+            c.shadowBlur = 14;
+          } else c.fillStyle = color;
+          c.fillText(r.t, x, r.y);
+          c.restore();
+        }
       }
     }
     this.map.needsUpdate = true;

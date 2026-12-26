@@ -1,15 +1,15 @@
 import { ROOM, firebaseConfig } from './config.js';
-import { MAX_PLAYERS } from './data.js';
+import { MAX_NAME, MAX_PLAYERS, TREE } from './data.js';
 
 // 通信はこのファイルに閉じ込めてある。
-//   Realtime Database … 入室・位置・しぐさ・交換・みんなの合計・BAN(通信量で数えるので、こまめな更新に向く)
-//   Firestore         … オーナメントカード(ずっと残すもの)
+// すべて Realtime Database を使う: 入室・位置・しぐさ・ツリーの飾り・交換・BAN。
+// 出店・ツリーの雰囲気・サンタは、サーバーの時計(now)から各自の画面で計算するので通信しない。
+// ツリーの飾りは「席」の下に入れてある。退室や切断で席が消えると、飾りもいっしょに消える。
 // 位置は毎フレーム送らず、歩いた道すじを0.45秒ぶんずつまとめて送り、受け手がその道すじを再生する。
 
 const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
 const BEAT = 60_000; // 生存報告の間隔
 const GONE = 150_000; // これだけ音沙汰がなければ退出したとみなす(ルール側は120秒)
-export const MAX_CARDS = 3;
 export const STEP = 0.15; // 道すじの1点あたりの秒数
 export const SEND = 0.45; // 道すじを送る間隔(秒)
 
@@ -18,65 +18,72 @@ export async function connect() {
   if (!firebaseConfig && !emu) return new SoloNet();
   const cfg = emu ? { projectId: 'demo-penguin', apiKey: 'demo', databaseURL: 'http://127.0.0.1:9000?ns=demo-penguin-default-rtdb' } : firebaseConfig;
   if (!cfg.databaseURL) throw new Error('js/config.js に databaseURL がありません(Realtime Database の URL)');
-  const [app, auth, rt, fs] = await Promise.all(['app', 'auth', 'database', 'firestore'].map((m) => import(`${SDK}firebase-${m}.js`)));
+  const [app, auth, rt] = await Promise.all(['app', 'auth', 'database'].map((m) => import(`${SDK}firebase-${m}.js`)));
   const a = app.initializeApp(cfg);
   const au = auth.getAuth(a);
   const db = rt.getDatabase(a);
-  const store = fs.getFirestore(a);
   if (emu) {
     auth.connectAuthEmulator(au, 'http://127.0.0.1:9099', { disableWarnings: true });
     rt.connectDatabaseEmulator(db, '127.0.0.1', 9000);
-    fs.connectFirestoreEmulator(store, '127.0.0.1', 8080);
   }
   const cred = await auth.signInAnonymously(au);
-  return new FireNet({ rt, fs, db, store, uid: cred.user.uid });
+  return new FireNet({ rt, db, uid: cred.user.uid });
 }
 
 class Base {
   onEnter = () => {};
   onChange = () => {};
   onExit = () => {};
-  onOrnaments = () => {};
-  onGoods = () => {};
+  onTree = () => {}; // 自分の飾りが変わった
   onOnline = () => {};
   onAdmin = () => {};
   onLost = () => {};
   others = new Map();
-  cards = [];
+  me = null;
   admin = false;
+  offset = 0; // サーバーの時計とのずれ
+  now() {
+    return Date.now() + this.offset;
+  }
+  // 自分がいま飾っているもの { o0: { i:グッズ, p:場所, t:メッセージ, c:灯りの色, at }, … }
+  get tree() {
+    return this.me?.tree || {};
+  }
+  freeKey() {
+    return Array.from({ length: TREE.each }, (_, i) => `o${i}`).find((k) => !this.tree[k]);
+  }
 }
 
-// Firebase 未設定のとき。ひとりで全部遊べて、オーナメントはこの端末に残る。
+// Firebase 未設定のとき。ひとりで全部遊べる。飾りは、みんなで遊ぶときと同じく退室すると手もとに戻る。
 class SoloNet extends Base {
   mode = 'solo';
   uid = 'me';
-  #key = 'penguin-market-ornaments';
-  #goods = +localStorage.getItem('penguin-market-goods') || 0;
-  start() {
-    this.cards = JSON.parse(localStorage.getItem(this.#key) || '[]');
-    this.onOrnaments(this.cards);
-    this.onGoods(this.#goods);
+  start() {}
+  async join(me) {
+    this.me = { ...me, tree: {} };
   }
-  async join() {}
   push() {}
   walk() {}
   flag() {}
-  async leave() {}
-  addGoods() {
-    localStorage.setItem('penguin-market-goods', ++this.#goods);
-    this.onGoods(this.#goods);
+  async leave() {
+    this.me = null;
   }
-  async addOrnament(card) {
-    this.cards = [{ ...card, id: `me_${Date.now()}`, uid: 'me', at: Date.now() }, ...this.cards];
-    this.#save();
+  #set(tree) {
+    this.me.tree = tree;
+    this.onTree();
   }
-  async removeOrnament(id) {
-    this.cards = this.cards.filter((c) => c.id !== id);
-    this.#save();
+  async hang({ item, spot, text, color }) {
+    const k = this.freeKey();
+    if (!k) throw new Error('limit');
+    this.#set({ ...this.tree, [k]: { i: item, p: spot, c: color, at: this.now(), ...(text && { t: text }) } });
+    return k;
   }
-  #save() {
-    localStorage.setItem(this.#key, JSON.stringify(this.cards));
-    this.onOrnaments(this.cards);
+  async move(k, spot) {
+    this.#set({ ...this.tree, [k]: { ...this.tree[k], p: spot } });
+  }
+  async unhang(k) {
+    const { [k]: _, ...rest } = this.tree;
+    this.#set(rest);
   }
 }
 
@@ -84,15 +91,13 @@ const denied = (e) => /permission.?denied/i.test(`${e?.code} ${e?.message}`);
 
 class FireNet extends Base {
   mode = 'online';
-  constructor({ rt, fs, db, store, uid }) {
+  constructor({ rt, db, uid }) {
     super();
-    Object.assign(this, { rt, fs, db, store, uid });
+    Object.assign(this, { rt, db, uid });
     this.sid = Math.random().toString(36).slice(2, 10);
-    this.ornaments = fs.collection(store, 'rooms', ROOM, 'ornaments');
     this.pending = null;
     this.lastWrite = 0;
     this.seq = 0;
-    this.offset = 0;
     this.online = false;
     this.rejoins = [];
   }
@@ -102,19 +107,15 @@ class FireNet extends Base {
   #room(path) {
     return this.#ref(`rooms/${ROOM}/${path}`);
   }
-  #now() {
-    return Date.now() + this.offset;
-  }
 
-  // 入室前からつながっているもの(ツリーの明るさ・カード・自分の権限)
+  // 入室前からつながっているもの(サーバーの時計・自分の権限)
   start() {
-    const { rt, fs, uid } = this;
+    const { rt, uid } = this;
     rt.onValue(this.#ref('.info/serverTimeOffset'), (s) => (this.offset = s.val() || 0));
     rt.onValue(this.#ref('.info/connected'), (s) => {
       this.online = s.val() === true;
       this.onOnline(this.online);
     });
-    rt.onValue(this.#room('goods'), (s) => this.onGoods(s.val() || 0));
     rt.onValue(this.#ref(`admins/${uid}`), (s) => {
       this.admin = s.val() === true;
       this.onAdmin(this.admin);
@@ -129,26 +130,19 @@ class FireNet extends Base {
         }
       }, ok);
     });
-    fs.onSnapshot(fs.query(this.ornaments, fs.orderBy('at', 'desc'), fs.limit(120)), (snap) => {
-      this.cards = snap.docs.map((d) => {
-        const c = d.data({ serverTimestamps: 'estimate' });
-        return { ...c, id: d.id, at: c.at?.toMillis() ?? Date.now() };
-      });
-      this.onOrnaments(this.cards);
-    }, (e) => console.warn('カードを読めませんでした', e));
   }
 
   // 席は s00〜s19 の20個。空席を取れなければ満員。
   async join(me) {
     await this.checked;
     if (this.banned) throw Object.assign(new Error('banned'), { banned: true });
-    this.me = me;
+    this.me = { tree: {}, ...me };
     const taken = (await this.rt.get(this.#room('players'))).val() || {};
     const rank = (id) => {
       const d = taken[id];
       if (!d) return 1;
       if (d.uid === this.uid) return 0;
-      return this.#now() - d.seen > GONE ? 2 : 9;
+      return this.now() - d.seen > GONE ? 2 : 9;
     };
     const slots = Array.from({ length: MAX_PLAYERS }, (_, i) => `s${String(i).padStart(2, '0')}`)
       .map((id) => [rank(id), Math.random(), id])
@@ -175,10 +169,10 @@ class FireNet extends Base {
     throw Object.assign(new Error('full'), { full: true });
   }
   async #claim(id) {
-    const { name, sp, cnt, eq, x, z } = this.me;
-    const body = { uid: this.uid, sid: this.sid, name, sp, cnt, eq: eq || {}, x, z, seq: this.seq, seen: this.rt.serverTimestamp() };
+    const { name, sp, cnt, eq, x, z, tree } = this.me;
+    const body = { uid: this.uid, sid: this.sid, name, sp, cnt, eq: eq || {}, tree, x, z, seq: this.seq, seen: this.rt.serverTimestamp() };
     const r = await this.rt.runTransaction(this.#room(`players/${id}`), (cur) => {
-      if (cur && cur.uid !== this.uid && this.#now() - cur.seen <= GONE) return undefined;
+      if (cur && cur.uid !== this.uid && this.now() - cur.seen <= GONE) return undefined;
       return body;
     }, { applyLocally: false });
     return r.committed;
@@ -216,7 +210,13 @@ class FireNet extends Base {
   }
   #incoming(id, d) {
     if (id === this.slot) {
-      if (!d || d.sid !== this.sid) this.#evicted(d?.uid === this.uid);
+      if (!d || d.sid !== this.sid) return void this.#evicted(d?.uid === this.uid);
+      // 主催者にはずされることもあるので、自分の飾りもサーバーの内容に合わせる
+      const tree = d.tree || {};
+      if (JSON.stringify(tree) !== JSON.stringify(this.tree)) {
+        this.me.tree = tree;
+        this.onTree();
+      }
       return;
     }
     const old = this.others.get(id);
@@ -225,10 +225,10 @@ class FireNet extends Base {
       return;
     }
     const known = old && old.sid === d.sid;
-    const age = known ? 0 : Math.max(0, this.#now() - d.seen);
+    const age = known ? 0 : Math.max(0, this.now() - d.seen);
     if (old && !known) this.#drop(id);
     if (age > GONE) return;
-    const now = { ...d, name: String(d.name).slice(0, 10), key: `${id}-${d.sid}`, slot: id, heard: performance.now() - age };
+    const now = { ...d, name: String(d.name).slice(0, MAX_NAME), key: `${id}-${d.sid}`, slot: id, heard: performance.now() - age };
     this.others.set(id, now);
     if (known) this.onChange(now, old);
     else this.onEnter(now);
@@ -303,16 +303,13 @@ class FireNet extends Base {
   async leave() {
     const { ref } = this;
     this.slot = null;
+    this.me = null;
     this.pending = null;
     this.#unlisten();
     this.others.clear();
     if (!ref) return;
     await this.rt.onDisconnect(ref).cancel().catch(() => {});
     await this.rt.remove(ref).catch(() => {});
-  }
-
-  addGoods() {
-    this.rt.set(this.#room('goods'), this.rt.increment(1)).catch((e) => console.warn('合計を送れませんでした', e));
   }
 
   // ---------- 交換 ----------
@@ -341,37 +338,45 @@ class FireNet extends Base {
     return this.rt.remove(this.#room(`trades/${id}`)).catch(() => {});
   }
 
-  // ---------- オーナメント ----------
-  async addOrnament({ name, text, type, color }) {
-    const used = new Set(this.cards.map((c) => c.id));
-    const id = Array.from({ length: MAX_CARDS }, (_, i) => `${this.uid}_${i}`).find((i) => !used.has(i));
-    if (!id) throw new Error('limit');
-    await this.fs.setDoc(this.fs.doc(this.ornaments, id), { uid: this.uid, name, text, type, color, at: this.fs.serverTimestamp() });
+  // ---------- ツリーの飾り ----------
+  #write(patch) {
+    if (!this.slot || !this.online) return Promise.reject(new Error('offline'));
+    return this.rt.update(this.ref, { ...patch, seen: this.rt.serverTimestamp() });
   }
-  async removeOrnament(id) {
-    await this.fs.deleteDoc(this.fs.doc(this.ornaments, id));
+  async hang({ item, spot, text, color }) {
+    const k = this.freeKey();
+    if (!k) throw new Error('limit');
+    await this.#write({ [`tree/${k}`]: { i: item, p: spot, c: color, at: this.rt.serverTimestamp(), ...(text && { t: text }) } });
+    return k;
+  }
+  move(k, spot) {
+    return this.#write({ [`tree/${k}/p`]: spot });
+  }
+  unhang(k) {
+    return this.#write({ [`tree/${k}`]: null });
+  }
+  // 主催者がほかの人の飾りをはずす
+  takeDown(slot, k) {
+    return this.rt.remove(this.#room(`players/${slot}/tree/${k}`));
   }
 
   // ---------- 見守り ----------
   flag(name) {
     const { rt } = this;
-    rt.set(this.#ref(`flags/${this.uid}`), { name: name.slice(0, 10), n: rt.increment(1), at: rt.serverTimestamp() }).catch(() => {});
+    rt.set(this.#ref(`flags/${this.uid}`), { name: name.slice(0, MAX_NAME), n: rt.increment(1), at: rt.serverTimestamp() }).catch(() => {});
   }
   async adminData() {
     const [flags, bans] = await Promise.all(['flags', 'bans'].map(async (p) => (await this.rt.get(this.#ref(p))).val() || {}));
     return { flags, bans };
   }
-  // 席とカードを片づけ、両方のデータベースに記録する
+  // 席を片づけると、その人の飾りもいっしょに消える
   async ban(uid, name) {
-    const { rt, fs, store } = this;
+    const { rt } = this;
     await rt.set(this.#ref(`bans/${uid}`), { name, at: rt.serverTimestamp() });
     const seat = [...this.others.values()].find((p) => p.uid === uid);
     if (seat) await rt.remove(this.#room(`players/${seat.slot}`));
-    await fs.setDoc(fs.doc(store, 'bans', uid), { name, at: fs.serverTimestamp() });
-    await Promise.all(this.cards.filter((c) => c.uid === uid).map((c) => this.removeOrnament(c.id)));
   }
   async unban(uid) {
     await this.rt.remove(this.#ref(`bans/${uid}`));
-    await this.fs.deleteDoc(this.fs.doc(this.store, 'bans', uid));
   }
 }

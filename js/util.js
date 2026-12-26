@@ -20,6 +20,18 @@ export function hash(str) {
   return h >>> 0;
 }
 
+// 長い名前を2行に分ける。空白があればまんなかに近いところで、なければ文字数の半分で
+export function twoLines(text) {
+  const c = [...text];
+  const mid = c.length / 2;
+  let at = -1;
+  c.forEach((x, i) => {
+    if (/\s/.test(x) && (at < 0 || Math.abs(i - mid) < Math.abs(at - mid))) at = i;
+  });
+  if (at >= 3 && at <= c.length - 4) return [c.slice(0, at).join(''), c.slice(at + 1).join('')];
+  return [c.slice(0, Math.ceil(mid)).join(''), c.slice(Math.ceil(mid)).join('')];
+}
+
 // 形の短縮名
 export const G = {
   box: (w, h, d) => new THREE.BoxGeometry(w, h, d),
@@ -169,6 +181,7 @@ export function dotMaterial({ twinkle = false } = {}) {
     vertexShader: `attribute float size; attribute vec3 color; varying vec3 c; uniform float t; uniform float h;
       void main(){ c = color${twinkle ? ' * (0.62 + 0.38 * sin(t * 2.2 + position.x * 7.0 + position.y * 11.0 + position.z * 5.0))' : ''};
       vec4 p = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * p;
+      c *= smoothstep(0.7, 2.6, -p.z); // 目の前に来た光は、まぶしくならないように消す
       gl_PointSize = size * h * projectionMatrix[1][1] * 0.5 / max(0.1, -p.z); }`,
     fragmentShader: `varying vec3 c; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; if (d > 1.0) discard;
       float a = pow(1.0 - d, 2.2) + smoothstep(0.32, 0.12, d) * 0.7; gl_FragColor = vec4(c * a, a); }`,
