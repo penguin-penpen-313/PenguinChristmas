@@ -7,21 +7,29 @@ import { clamp } from './util.js';
 // ペンギンのおしゃべり。頭の上の吹き出しと、書きこむ欄。
 
 const GAP = 6;
+// 書いているあいだの合図。おしゃべり(say)と同じ道で送る。ふつうの文には使えない文字なので、まちがわれない
+export const TYPING = '\u0001';
+export const QUIET = '\u0002';
+const BEAT = 12; // 書いているあいだ、この秒数ごとに合図を送りなおす
+export const LOST = 30; // この秒数のあいだ合図が来なければ、書くのをやめたとみなす
+const IDLE = 60; // ひらいたまま、この秒数なにも書かなければ合図をやめる
 const at = new THREE.Vector3();
 export class Says {
   constructor() {
     this.layer = h('div', { class: 'says', role: 'log', 'aria-live': 'polite' });
     document.getElementById('ui').prepend(this.layer); // ボタンやパネルより奥
     this.list = new Map();
+    this.writing = new Map(); // 書いている人 key → { p, left }
   }
   #put(key, p, text, left, kind = '') {
-    this.drop(key);
+    this.#remove(key);
     const el = h('p', { class: `say ${kind}` }, text);
     this.layer.append(el);
     this.list.set(key, { p, el, left, w: el.offsetWidth, h: el.offsetHeight });
   }
   // p のペンギンに text をしゃべらせる。長い文ほど長く出しておく
   say(key, p, text) {
+    this.writing.delete(key);
     this.#put(key, p, text, 4.5 + text.length * 0.13, key === 'me' ? 'mine' : '');
     p.talk = 0.5 + text.length * 0.06;
   }
@@ -30,21 +38,43 @@ export class Says {
     this.#put(key, p, `📷 ${sec}`, sec, 'shot');
     this.list.get(key).count = true;
   }
-  drop(key) {
+  #remove(key) {
     this.list.get(key)?.el.remove();
     this.list.delete(key);
   }
+  // 書いているあいだ「・・・」を出す。前の言葉がまだ出ていたら、読みおわるのを待ってから
+  write(key, p, on) {
+    if (on) this.writing.set(key, { p, left: LOST });
+    else {
+      this.writing.delete(key);
+      if (this.list.get(key)?.dots) this.#remove(key);
+    }
+  }
+  drop(key) {
+    this.writing.delete(key);
+    this.#remove(key);
+  }
   clear() {
-    for (const k of [...this.list.keys()]) this.drop(k);
+    for (const k of [...this.list.keys(), ...this.writing.keys()]) this.drop(k);
   }
   update(dt, camera, W, H, show) {
     this.layer.hidden = !show;
+    for (const [key, w] of this.writing) {
+      w.left -= dt;
+      if (w.left <= 0 || !w.p.root.parent) this.write(key, w.p, false);
+      else if (!this.list.has(key)) {
+        this.#put(key, w.p, [0, 1, 2].map(() => h('i')), 1e6, key === 'me' ? 'dots mine' : 'dots');
+        const s = this.list.get(key);
+        s.dots = true;
+        s.el.setAttribute('aria-hidden', 'true');
+      }
+    }
     const placed = [];
     const rows = [];
     for (const [key, s] of this.list) {
       s.left -= dt;
       if (s.left <= 0 || !s.p.root.parent) {
-        this.drop(key);
+        this.#remove(key);
         continue;
       }
       if (s.count) s.el.textContent = `📷 ${Math.ceil(s.left)}`;
@@ -82,14 +112,33 @@ export class Says {
 
 // 書きこむ欄。send(文) は、送れたら null、止めたらその理由を返す。
 // touch=true(スマホ)では、送ったあとも開いたままにして、続けて書ける
-export function chatBox({ send, onclose, touch }) {
+// typing(on) は、書きはじめた・やめたの合図
+export function chatBox({ send, onclose, touch, typing }) {
+  let on = false;
+  let key = performance.now(); // さいごに書いた時刻
+  let sent = -1e9;
+  const signal = (v, again) => {
+    if (v === on && !again) return;
+    on = v;
+    typing(v);
+  };
+  const wrote = () => {
+    key = performance.now();
+    if (key - sent > 700) signal(true); // 送ったばかりの言葉を、合図で上書きしない
+  };
+  const beat = setInterval(() => {
+    if (on && !document.hidden && performance.now() - key < IDLE * 1000) signal(true, true);
+  }, BEAT * 1000);
   const left = h('p', { class: 'left', role: 'status' });
   const note = (text = '', warn = false) => {
     left.textContent = text;
     left.classList.toggle('warn', warn);
     left.hidden = !text;
   };
-  const input = h('input', { type: 'text', maxLength: CHAT.text, placeholder: t('chatHolder', CHAT.text), 'aria-label': t('chat'), autocomplete: 'off', enterKeyHint: 'send', oninput: () => note(input.value.length > CHAT.text - 11 ? t('charsLeft', CHAT.text - input.value.length) : '') });
+  const input = h('input', { type: 'text', maxLength: CHAT.text, placeholder: t('chatHolder', CHAT.text), 'aria-label': t('chat'), autocomplete: 'off', enterKeyHint: 'send', oninput: () => {
+    wrote();
+    note(input.value.length > CHAT.text - 11 ? t('charsLeft', CHAT.text - input.value.length) : '');
+  } });
   const vv = window.visualViewport;
   // スマホのキーボードに隠れないよう、見えている範囲のすぐ下に置く
   const fit = () => vv && el.style.setProperty('--kb', `${Math.max(0, innerHeight - vv.height - vv.offsetTop)}px`);
@@ -98,6 +147,8 @@ export function chatBox({ send, onclose, touch }) {
     vv?.removeEventListener('resize', fit);
     vv?.removeEventListener('scroll', fit);
     el.remove();
+    clearInterval(beat);
+    signal(false);
     onclose();
   };
   const go = () => {
@@ -106,6 +157,8 @@ export function chatBox({ send, onclose, touch }) {
     const stop = send(text);
     if (stop) return note(stop, true);
     input.value = '';
+    on = false; // 言葉が届けば「・・・」は消える
+    sent = performance.now();
     note();
     if (!touch) close();
   };
@@ -127,5 +180,6 @@ export function chatBox({ send, onclose, touch }) {
   vv?.addEventListener('resize', fit);
   vv?.addEventListener('scroll', fit);
   fit();
+  signal(true);
   return { el, close, focus: () => input.focus() };
 }

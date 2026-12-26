@@ -3,6 +3,7 @@ import { Batch, G, clamp, dispose } from './util.js';
 
 // ミニゲーム共通の、小さな3D舞台(遊んでいるあいだ広場は描かないので軽い)。
 // 使う側: update(dt) / down,move,up(x, y, touch) に -1〜1 の画面座標 / done になったら coins と count を読む
+// ふれた指のうち、ねらっている1本だけが届く(hand.js)。cancel() は、その指をとちゅうでやめたとき
 // キーボードは steer(x, y, dt) でねらいを動かし、fire() で撃つ・投げる・たたく
 
 export const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -23,6 +24,7 @@ export class Stage {
     this.coins = 0;
     this.count = 0;
     this.done = false;
+    this.tap = false; // true: ふれた瞬間だけを使う遊び。両手の指でたたいてよい
     this.pops = [];
     this.bits = [];
     this.ray = new THREE.Raycaster();
@@ -81,6 +83,7 @@ export class Stage {
   down() {}
   move() {}
   up() {}
+  cancel() {} // 指を持ちかえた、または途中で切れた。撃ったりすくったりせずに、やめる
   steer() {}
   fire() {}
   dispose() {

@@ -186,6 +186,8 @@ const TEXT = {
   album: ['グッズ帳', 'Album', 'Sammelalbum'],
   soldAt: [(s, p) => `「${s}」の店で ${p}L`, (s, p) => `Sold at ${s} for ${p}L`, (s, p) => `Bei „${s}“ für ${p}L`],
   prizeAt: [(s) => `「${s}」の店の景品`, (s) => `Prize at ${s}`, (s) => `Gewinn bei „${s}“`],
+  sell: [(c) => `売る +${c}L`, (c) => `Sell +${c}L`, (c) => `Verkaufen +${c}L`],
+  sellLast: [(c) => `最後の1つを売る? +${c}L`, (c) => `Sell your last one? +${c}L`, (c) => `Das letzte verkaufen? +${c}L`],
   noneNow: ['いまは手もとにありません。', "You don't have one right now.", 'Gerade hast du keins davon.'],
   notYet: [(n) => `まだ持っていない: ${n}`, (n) => `Not collected yet: ${n}`, (n) => `Noch nicht gesammelt: ${n}`],
   goodsDeco: ['雑貨(ツリーに飾れる)', 'Goods for the tree', 'Schmuck für den Baum'],
@@ -244,7 +246,7 @@ const TEXT = {
   poor: [(c) => `手もちは ${c}L。広場に落ちている光るコインを拾いましょう。`, (c) => `You have ${c}L. Pick up the shining coins around the square.`, (c) => `Du hast ${c}L. Sammle die leuchtenden Münzen auf dem Platz.`],
 
   // ミニゲーム
-  shootTouch: ['的をねらってタップ。コルクは少し遅れて届きます。', 'Tap a target to shoot. The cork takes a moment to arrive.', 'Tippe auf ein Ziel. Der Korken braucht einen Moment.'],
+  shootTouch: ['指でふれて的に合わせ、離すと撃ちます。ちょんとたたいても撃てます。', 'Touch and slide to aim, let go to shoot. A quick tap works too.', 'Berühren und ziehen zum Zielen, loslassen zum Schießen. Kurz antippen geht auch.'],
   shootPc: ['マウスでねらってクリック。キーボードは WASD か矢印でねらい、スペースで撃ちます。', 'Aim with the mouse and click. Or aim with WASD / arrow keys and shoot with Space.', 'Mit der Maus zielen und klicken. Oder mit WASD / Pfeiltasten zielen und mit der Leertaste schießen.'],
   shootStatus: [(n, s) => `コルク ${n}・のこり ${s}秒`, (n, s) => `Corks ${n} · ${s}s left`, (n, s) => `Korken ${n} · noch ${s}s`],
   bossCome: ['大物だ!', 'A big one!', 'Ein dicker Brocken!'],
@@ -271,7 +273,7 @@ const TEXT = {
   cookieBroken: ['割れちゃった。味見をどうぞ', 'It broke. Have a taste!', 'Zerbrochen. Probier mal!'],
   cookiePerfect: ['かんぺき!', 'Perfect!', 'Perfekt!'],
   cookieGood: ['きれいにぬけた!', 'Nicely done!', 'Gut gemacht!'],
-  cansTouch: ['ねらってタップ。下の缶ほど、上もまとめてくずれます。', 'Tap to throw. Hit low and the ones above come down too.', 'Tippen zum Werfen. Triff unten, dann fällt oben alles mit.'],
+  cansTouch: ['指でふれてねらい、離すと投げます。下の缶ほど、上もまとめてくずれます。', 'Touch and slide to aim, let go to throw. Hit low and the ones above come down too.', 'Berühren und ziehen zum Zielen, loslassen zum Werfen. Triff unten, dann fällt oben alles mit.'],
   cansPc: ['マウスでねらってクリック。キーボードは WASD か矢印でねらい、スペースで投げます。', 'Aim with the mouse and click. Or aim with WASD / arrow keys and throw with Space.', 'Mit der Maus zielen und klicken. Oder mit WASD / Pfeiltasten zielen und mit der Leertaste werfen.'],
   cansStatus: [(n) => `雪玉 ${n}個`, (n) => `Snowballs ${n}`, (n) => `Schneebälle ${n}`],
   cansClear: [(n) => `全部たおした! +${n}L 雪玉 +1`, (n) => `All down! +${n}L, +1 ball`, (n) => `Alle weg! +${n}L, +1 Ball`],

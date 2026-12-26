@@ -288,6 +288,10 @@ export const LUCK = {
   // 輪: 12こまの内わけ。again=もう1回
   rad: { fee: 5, coins: [2, 3, 5, 5, 8, 20], goods: 3, top: 1, again: 1, none: 1 },
 };
+// 持ちものを売るとき: 定価の part 分の1(切り上げ)。値札のない景品は、どれも prize
+export const SELL = { part: 3, prize: 3 };
+export const sellPrice = (it) => (it.price ? Math.ceil(it.price / SELL.part) : SELL.prize);
+
 export const drawPrice = (price) => Math.ceil(price / 2); // にぎわいの店の半額
 
 // 広場に落ちているコイン(自分にだけ見える)。0L になっても必ず復帰できる。

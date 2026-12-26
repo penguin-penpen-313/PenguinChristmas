@@ -103,8 +103,8 @@ export class Shooting extends Stage {
     this.gun = gun.mesh();
     this.scene.add(this.gun);
     this.corks = [];
-    this.sight = sightMesh(); // マウスかキーボードでねらっているときだけ出す
-    this.sight.visible = !touch;
+    this.sight = sightMesh();
+    if (touch) this.sight.scale.setScalar(1.7); // 指のまわりに見えるように
     this.scene.add(this.sight);
     this.aim = V(0, 1.2, 0);
     this.plane = new THREE.Plane(V(0, 0, 1), 0);
@@ -139,17 +139,26 @@ export class Shooting extends Stage {
   }
   move(x, y, touch) {
     const p = this.hitPlane(x, y, this.plane);
-    if (p) this.aim.copy(p);
-    this.sight.visible = !touch;
+    if (p) this.aim.set(p.x, Math.max(0.2, p.y), 0);
+    this.sight.scale.setScalar(touch ? 1.7 : 1);
   }
+  // 指: ふれているあいだねらい、離すと撃つ(ちょんとたたけば、そこへすぐ撃つ)。マウス: クリックで撃つ
   down(x, y, touch) {
     this.move(x, y, touch);
-    this.fire();
+    if (touch) this.held = true;
+    else this.fire();
+  }
+  up() {
+    if (this.held) this.fire();
+    this.held = false;
+  }
+  cancel() {
+    this.held = false;
   }
   steer(x, y, dt) {
     this.aim.x = clamp(this.aim.x + x * 1.7 * dt, -this.span, this.span);
     this.aim.y = clamp(this.aim.y + y * 1.5 * dt, 0.4, 2.1);
-    this.sight.visible = true;
+    this.sight.scale.setScalar(1);
   }
   fire() {
     if (this.left <= 0 || this.time <= 0 || this.kick > 0.55) return;
@@ -362,6 +371,10 @@ export class RingToss extends Stage {
     if (!ok || !this.held) return;
     this.fire();
     if (touch) this.aim = { x: 0, z: 0.7 };
+  }
+  cancel() {
+    this.drag = null;
+    this.moved = false;
   }
   fire() {
     if (!this.held) return;

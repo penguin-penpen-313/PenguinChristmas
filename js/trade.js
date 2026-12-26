@@ -120,7 +120,7 @@ export class Trader {
         net.setTrade(now.id, { [`${me}/ok`]: pair }).catch(fail);
       } }, t('tradeDo')),
       list.length
-        ? h('div', { class: 'book' }, list.map((x) => h('button', { class: `cell ${x.id === mine.o ? 'sel' : ''}`, 'aria-label': t('offer', nameOf(x)), onclick: () => x.id !== mine.o && net.setTrade(now.id, { [`${me}/o`]: x.id }).catch(fail) }, h('img', { src: icons[x.id], alt: '' }), canGive(x.id) > 1 && h('i', {}, `×${canGive(x.id)}`))))
+        ? h('div', { class: 'book' }, list.map((x) => h('button', { class: `cell ${x.id === mine.o ? 'sel' : ''}`, 'aria-label': t('offer', nameOf(x)), onclick: () => x.id !== mine.o && net.setTrade(now.id, { [`${me}/o`]: x.id }).catch(fail) }, h('img', { src: icons[x.id], alt: '' }), h('i', {}, `×${canGive(x.id)}`))))
         : h('p', {}, t('tradeNone')),
       h('p', { class: 'hint' }, t('tradeRule')));
   }

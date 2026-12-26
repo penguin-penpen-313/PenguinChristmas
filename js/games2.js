@@ -120,13 +120,18 @@ export class Scoop extends Stage {
   down(x, y, touch) {
     this.#to(x, y, touch);
     if (touch && !this.dip) this.pos.copy(this.want);
+    this.held = touch;
     this.#dip();
   }
   move(x, y, touch) {
-    if (!touch || this.dip) this.#to(x, y, touch);
+    if (!touch || this.held) this.#to(x, y, touch);
   }
   up() {
+    this.held = false;
     this.#scoop();
+  }
+  cancel() {
+    this.held = this.dip = false;
   }
   steer(x, y, dt) {
     this.want.x += x * dt * 1.1;
@@ -189,7 +194,7 @@ export class Scoop extends Stage {
   }
   #rip() {
     this.nets--;
-    this.dip = false;
+    this.held = this.dip = false;
     this.lift = 0.9;
     this.torn = true;
     this.pop(this.pos.clone().setY(0.15), tr('scoopRip'));
@@ -214,7 +219,7 @@ export class Scoop extends Stage {
         this.torn = false;
         this.hp = 1;
       }
-    }
+    } else if (this.held && !this.dip) this.#dip(); // ポイが上がりきる前に押していた
     const y = this.dip ? -0.045 : 0.09 + Math.sin(clamp(this.lift / 0.55, 0, 1) * PI) * 0.16;
     this.net.position.set(this.pos.x, lerp(this.net.position.y, y, ease(16, dt)), this.pos.z);
     this.net.visible = this.nets > 0;
@@ -286,6 +291,7 @@ export class SnowStack extends Stage {
     this.miss = g.miss;
     this.round = 0;
     this.hint = tr(touch ? 'stackTouch' : 'stackPc');
+    this.tap = true;
     const b = new Batch();
     planks(b, 5.2, 5, -1.1, -0.1, ['#2a3f66', '#30476f', '#25385b']);
     b.add(G.box(5.2, 0.1, 3), '#e9f2ff', 0, -0.05, 0);
@@ -566,6 +572,9 @@ export class CookieCut extends Stage {
     this.press = false;
     this.on = false;
   }
+  cancel() {
+    this.up();
+  }
   steer(x, y, dt) {
     this.want.x = clamp(this.want.x + x * dt * 0.62, -1.1, 1.1);
     this.want.z = clamp(this.want.z - y * dt * 0.62, -1.1, 1.1);
@@ -731,7 +740,7 @@ export class CanToss extends Stage {
     this.aim = V(0, 1, 0);
     this.plane = new THREE.Plane(V(0, 0, 1), 0);
     this.sight = sightMesh();
-    this.sight.visible = !touch;
+    if (touch) this.sight.scale.setScalar(1.7);
     this.scene.add(this.sight);
     this.#build();
     this.resize(aspect);
@@ -758,17 +767,26 @@ export class CanToss extends Stage {
   }
   move(x, y, touch) {
     const p = this.hitPlane(x, y, this.plane);
-    if (p) this.aim.copy(p);
-    this.sight.visible = !touch;
+    if (p) this.aim.set(p.x, Math.max(0.3, p.y), 0);
+    this.sight.scale.setScalar(touch ? 1.7 : 1);
   }
+  // 射的と同じ。指は離すと投げる
   down(x, y, touch) {
     this.move(x, y, touch);
-    this.fire();
+    if (touch) this.held = true;
+    else this.fire();
+  }
+  up() {
+    if (this.held) this.fire();
+    this.held = false;
+  }
+  cancel() {
+    this.held = false;
   }
   steer(x, y, dt) {
     this.aim.x = clamp(this.aim.x + x * 1.4 * dt, -this.span, this.span);
     this.aim.y = clamp(this.aim.y + y * 1.3 * dt, 0.5, 2.1);
-    this.sight.visible = true;
+    this.sight.scale.setScalar(1);
   }
   fire() {
     if (this.left <= 0 || this.balls.length || this.fresh < 0.6) return;
@@ -876,6 +894,7 @@ export class Striker extends Stage {
     super('#26172e', true);
     this.left = GAMES.lukas.swings;
     this.hint = tr(touch ? 'hammerTouch' : 'hammerPc');
+    this.tap = true;
     const b = new Batch();
     planks(b, 6, 4.6, -1.2, -0.1, ['#4a2348', '#532a51', '#411f40']);
     b.add(G.box(6, 0.1, 5), '#e9f2ff', 0, -0.05, 0.6);
@@ -1028,6 +1047,7 @@ export class GnomeWhack extends Stage {
     const g = GAMES.wichtel;
     this.time = this.total = g.time;
     this.hint = tr(touch ? 'gnomeTouch' : 'gnomePc');
+    this.tap = true;
     const b = new Batch();
     night(b, -4.5);
     b.add(G.box(4.4, 0.2, 4.4), '#7a3a30', 0, -0.1, 0.4);

@@ -2,8 +2,9 @@ import * as THREE from '../vendor/three.min.js';
 import { adminSheet } from './admin.js';
 import { Audio } from './audio.js';
 import { Board } from './board.js';
-import { Says, chatBox } from './chat.js';
-import { CHAT, DECO, GAMES, GROUND, ITEM, ITEMS, LUCK, MARKET, MAX_NAME, MAX_PLAYERS, SANTA, STALL, STALLS, START_COINS, START_GIFTS, TOTAL, TREE, drawGift, drawPrice, drawPrize, edible, prizesOf, treeHeight } from './data.js';
+import { LOST, QUIET, TYPING, Says, chatBox } from './chat.js';
+import { Hand } from './hand.js';
+import { CHAT, DECO, GAMES, GROUND, ITEM, ITEMS, LUCK, MARKET, MAX_NAME, MAX_PLAYERS, SANTA, STALL, STALLS, START_COINS, START_GIFTS, TOTAL, TREE, drawGift, drawPrice, drawPrize, edible, prizesOf, sellPrice, treeHeight } from './data.js';
 import { Beacon, Santa } from './events.js';
 import { RingToss, Shooting } from './games.js';
 import { COOKIES, CanToss, CookieCut, GnomeWhack, Scoop, SnowStack, Striker } from './games2.js';
@@ -52,8 +53,9 @@ const icons = makeIcons(ITEMS.map((i) => i.id));
 let W = 1;
 let H = 1;
 function resize() {
-  W = innerWidth;
-  H = innerHeight;
+  // 回転した直後の iPad などでは innerHeight が古いことがあるので、画面に見えている大きさを使う
+  W = canvas.clientWidth || innerWidth;
+  H = canvas.clientHeight || innerHeight;
   renderer.setPixelRatio(ratio);
   renderer.setSize(W, H, false);
   camera.aspect = W / H;
@@ -198,14 +200,31 @@ const checkFingers = (e) => {
 };
 for (const k of ['touchend', 'touchcancel']) addEventListener(k, checkFingers, { capture: true, passive: true });
 
-const ndc = (e) => [(e.clientX / W) * 2 - 1, 1 - (e.clientY / H) * 2];
+const ndc = (e) => {
+  const r = canvas.getBoundingClientRect(); // キーボードのあとなどに、画面がずれていても合うように
+  return [((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2];
+};
+// 腕だめしの操作。指は、ねらっている1本だけを遊びに渡す
+const hand = new Hand();
+function play(e, kind) {
+  const { stage } = game;
+  const touch = e.pointerType !== 'mouse';
+  if (!touch || stage.tap) return stage[kind](...ndc(e), touch);
+  if (kind === 'up') {
+    if (hand.up(e)) e.type === 'pointerup' ? stage.up(...ndc(e), true) : stage.cancel();
+    return;
+  }
+  const act = hand[kind](e);
+  if (act === 'swap') stage.cancel();
+  if (act) stage[act === 'move' ? 'move' : 'down'](...ndc(e), true);
+}
 canvas.addEventListener('pointerdown', (e) => {
   audio.start();
   if (typing()) document.activeElement.blur();
   try {
     canvas.setPointerCapture(e.pointerId);
   } catch {}
-  if (mode === 'game') return game.stage.down(...ndc(e), e.pointerType !== 'mouse');
+  if (mode === 'game') return play(e, 'down');
   if (mode === 'photo') return photo.down(e);
   if (mode === 'play' && e.pointerType !== 'mouse' && e.clientX < W * 0.5 && e.clientY > H * 0.3) {
     const now = performance.now();
@@ -217,10 +236,10 @@ canvas.addEventListener('pointerdown', (e) => {
     // 前の指が残っていても、いつも新しい指に持ちかえる
     Object.assign(stick, { id: e.pointerId, x: 0, y: 0, ox: e.clientX, oy: e.clientY, px: e.clientX, py: e.clientY });
     drawStick();
-  } else if (look.id === null) Object.assign(look, { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 });
+  } else if (look.id === null) Object.assign(look, { id: e.pointerId, x: e.clientX, y: e.clientY, moved: starCam > 0 ? 99 : 0 }); // 花火を見ているときのタップは、カメラを戻すだけ
 });
 canvas.addEventListener('pointermove', (e) => {
-  if (mode === 'game') return game.stage.move(...ndc(e), e.pointerType !== 'mouse');
+  if (mode === 'game') return play(e, 'move');
   if (mode === 'photo') return void (cam.yaw += photo.move(e));
   if (e.pointerId === stick.id) {
     tap.moved = Math.max(tap.moved, Math.hypot(e.clientX - stick.ox, e.clientY - stick.oy));
@@ -247,7 +266,7 @@ canvas.addEventListener('pointermove', (e) => {
   }
 });
 const release = (e) => {
-  if (mode === 'game') game.stage.up(...ndc(e), e.pointerType !== 'mouse');
+  if (mode === 'game') play(e, 'up');
   photo?.up(e);
   if (e.pointerId === stick.id) {
     if (e.type === 'pointerup' && tap.moved < 14 && performance.now() - tap.down < 260) tap.up = performance.now();
@@ -308,9 +327,14 @@ function moveCamera(dt) {
     wantPos.set(x - Math.sin(a) * d, 1.95, z - Math.cos(a) * d);
     wantLook.set(x, W < H ? 1.5 : 1.7, z);
   } else if (mode === 'tree') {
-    const c = ornaments.picked;
+    const c = starCam > 0 ? null : ornaments.picked;
     let d = 3.9 + SIZE.sw * 4.5 - (W < H ? 0 : 0.8);
-    if (placing) {
+    if (starCam > 0) {
+      // 花火: 下がって、ツリーの上の空を見上げる
+      d = 9.9;
+      wantPos.y = 2.4;
+      wantLook.set(0, SIZE.h * 0.87 + 0.8, 0);
+    } else if (placing) {
       // 表面へ寄って、飾る場所を画面のまんなかに
       const r = treeRadius(cam.treeY) + 0.42 * SIZE.sw;
       d = r + (W < H ? 4 : 3.4);
@@ -342,7 +366,7 @@ function moveCamera(dt) {
     const nr = r + (d - r) * k;
     cam.pos.set(Math.sin(a) * nr, cam.pos.y + (wantPos.y - cam.pos.y) * k, Math.cos(a) * nr);
     cam.look.lerp(wantLook, k);
-    cam.near = Math.abs(turn) * nr < 0.5 && Math.abs(wantPos.y - cam.pos.y) < 0.5 && Math.abs(nr - d) < 0.7;
+    cam.near = Math.abs(turn) * nr < 0.5 && Math.abs(wantPos.y - cam.pos.y) < 0.5 && Math.abs(nr - d) < 0.7 && starCam <= 0;
     cam.snap = false;
     outOfTree(cam.pos);
     camera.position.copy(cam.pos);
@@ -492,6 +516,7 @@ class Remote {
     this.left = STEP;
     this.act = p.act?.n;
     this.said = p.say?.n;
+    if (p.say?.t === TYPING && Math.abs(serverNow() - p.say.n) < LOST * 1000) says.write(p.key, this.p, true);
     scene.add(this.p.root);
   }
   change(now, old) {
@@ -510,6 +535,7 @@ class Remote {
     }
     if (now.say && now.say.n !== this.said) {
       this.said = now.say.n;
+      if (now.say.t === TYPING || now.say.t === QUIET) return says.write(now.key, this.p, now.say.t === TYPING);
       const text = String(now.say.t).slice(0, CHAT.text);
       if (hasNg(text)) return;
       says.say(now.key, this.p, text);
@@ -766,8 +792,9 @@ function toTitle() {
   says.clear();
   leaveTree();
   ornaments.clear();
-  swirl = guide = null;
-  party = 0;
+  guide = null;
+  party = starCam = 0;
+  waiting = swirl = null;
   for (const r of others.values()) r.p.dispose();
   for (const k of [...others.keys()]) board.remove(k);
   others.clear();
@@ -919,10 +946,15 @@ let lastSay = -1e9;
 function openChat() {
   if (mode !== 'play' || !me) return;
   if (!chat) {
-    chat = chatBox({ send: talk, touch: coarse.matches, onclose: () => (chat = null) });
+    chat = chatBox({ send: talk, touch: coarse.matches, typing: writing, onclose: () => (chat = null) });
     hud.el.append(chat.el);
   }
   chat.focus();
+}
+function writing(on) {
+  if (!me) return;
+  says.write('me', me, on);
+  net.say(on ? TYPING : QUIET).catch(() => {});
 }
 // 送れたら null、送れないときはその理由
 function talk(text) {
@@ -1135,11 +1167,12 @@ function grow(early) {
   const m = treeNow();
   const mark = Math.floor(m + 1e-6);
   if (!early && mark >= TREE.party && mark > Math.floor(peak + 1e-6)) {
-    const big = TREE.fire.includes(mark); // 花火つき
-    swirl = { t: 0, big };
-    if (big && mode === 'play' && !sheetOpen() && !trader.active) starCam = 8.5;
-    audio.fx('grow');
-    toast({ title: t('grew', mark), text: t(big ? 'grewBig' : 'grewText'), ms: big ? 6500 : 4200 });
+    if (TREE.fire.includes(mark)) waiting = { mark, at: clock }; // 花火つき。見られるときになったら始める
+    else {
+      swirl = { t: 0 };
+      audio.fx('grow');
+      toast({ title: t('grew', mark), text: t('grewText'), ms: 4200 });
+    }
   }
   peak = Math.max(peak, m);
   if (!Object.keys(net.tree).length) return;
@@ -1153,6 +1186,20 @@ function grow(early) {
       award(id);
     }, 5000 + i * 3500);
   });
+}
+// 花火。歩いている途中や、お店・遊びのあいだは待って、手があいたらカメラが空を見上げる
+let waiting = null; // これから見せるお祝い { mark, at }
+const watching = () => !sheetOpen() && look.id === null && ((mode === 'play' && !moving && !trader.active) || (mode === 'tree' && !placing));
+function updateShow() {
+  if (!waiting) return;
+  if (clock - waiting.at > 180) return void (waiting = null);
+  if (!watching() && mode !== 'photo') return;
+  const { mark } = waiting;
+  waiting = null;
+  swirl = { t: 0, big: true };
+  if (mode !== 'photo') starCam = 12;
+  audio.fx('grow');
+  toast({ title: t('grew', mark), text: t('grewBig'), ms: 6500 });
 }
 // 掲示板と、ツリーを見ているときの上の札
 function showTree() {
@@ -1394,8 +1441,8 @@ let party = 0;
 function complete() {
   if (!me) return;
   audio.fx('all');
-  party = 9;
-  sheet({ title: 'Frohe Weihnachten!', sub: 'Alle Schätze gesammelt' }, h('p', { class: 'big' }, `${TOTAL}/${TOTAL}`),
+  // 紙を閉じたら、花火
+  sheet({ title: 'Frohe Weihnachten!', sub: 'Alle Schätze gesammelt', onclose: () => me && (party = starCam = 9) }, h('p', { class: 'big' }, `${TOTAL}/${TOTAL}`),
     h('p', { class: 'center' }, t('completeText', state.name)),
     h('div', { class: 'row' }, h('button', { class: 'btn', onclick: closeSheet }, t('fireworks'))));
 }
@@ -1410,6 +1457,21 @@ const whereOf = (it) => {
 const slotName = { h: ['wear', 'takeOff'], n: ['wearNeck', 'takeOff'], d: ['hold', 'unhold'] };
 // グッズの一覧と、選んだ1つの説明。groups = [[見出し, グッズ], …]
 function goodsBook(box, groups, sel, tip) {
+  let sure = null; // 最後の1つを売るか、聞いているグッズ
+  // 1つ売る。もらった分から先に(食べるときと同じ)
+  const sell = () => {
+    if (!inHand(sel)) return;
+    if (state.have[sel] === 1 && sure !== sel) sure = sel;
+    else {
+      sure = null;
+      state.have[sel]--;
+      if (state.gift[sel]) state.gift[sel]--;
+      addCoins(sellPrice(ITEM[sel]));
+      putAway(sel);
+      audio.fx('buy');
+    }
+    draw();
+  };
   const draw = () => {
     const it = ITEM[sel];
     const got = state.got.includes(sel);
@@ -1434,13 +1496,15 @@ function goodsBook(box, groups, sel, tip) {
         } }, t(label)), edible(sel) && h('button', { class: 'btn sub small', onclick: () => {
           closeSheet();
           use(sel);
-        } }, t(it.use)), h('button', { class: 'btn sub small', onclick: show('lift') }, t('liftUp')), isToy(sel) && h('button', { class: 'btn sub small', onclick: show('toy') }, t('toyVerbs')[TOYS[sel].verb]))),
+        } }, t(it.use)), h('button', { class: 'btn sub small', onclick: show('lift') }, t('liftUp')), isToy(sel) && h('button', { class: 'btn sub small', onclick: show('toy') }, t('toyVerbs')[TOYS[sel].verb]),
+          h('button', { class: `btn sub small ${sure === sel ? 'ask' : ''}`, onclick: sell }, t(sure === sel ? 'sellLast' : 'sell', sellPrice(it))))),
       ...groups.flatMap(([title, list]) => [h('h3', {}, `${title} ${list.filter((x) => state.got.includes(x.id)).length}/${list.length}`), h('div', { class: 'book' }, list.map((x) => {
         const has = state.got.includes(x.id);
         return h('button', { class: `cell ${has ? '' : 'none'} ${x.id === sel ? 'sel' : ''} ${Object.values(state.eq).includes(x.id) ? 'on' : ''}`, 'aria-label': has ? nameOf(x) : t('notYet', nameOf(x)), onclick: () => {
           sel = x.id;
+          sure = null;
           draw();
-        } }, h('img', { src: icons[x.id], alt: '' }), (edible(x.id) ? state.have[x.id] > 0 : state.have[x.id] > 1) && h('i', {}, `×${state.have[x.id]}`));
+        } }, h('img', { src: icons[x.id], alt: '' }), state.have[x.id] > 0 && h('i', {}, `×${state.have[x.id]}`));
       }))]));
   };
   draw();
@@ -1797,7 +1861,7 @@ function hangSheet() {
       item = x.id;
       draw();
       book.scrollTop = y;
-    } }, h('img', { src: icons[x.id], alt: '' }), inHand(x.id) > 1 && h('i', {}, `×${inHand(x.id)}`))));
+    } }, h('img', { src: icons[x.id], alt: '' }), h('i', {}, `×${inHand(x.id)}`))));
   };
   draw();
   const left = h('p', { class: 'hint' }, t('charsLeft', TREE.text));
@@ -1914,14 +1978,21 @@ function updateCoins(dt) {
 
 function updateParty(dt) {
   // 歩きだしたり画面をなぞったりしたら、カメラはすぐペンギンに戻る
-  if (starCam > 0) starCam = mode !== 'play' || sheetOpen() || moving || look.id !== null ? 0 : starCam - dt;
+  if (starCam > 0) starCam = watching() ? starCam - dt : 0;
   document.body.classList.toggle('starshow', starCam > 0); // お知らせが星に重ならないよう、下に出す
   if (party <= 0) return;
   party -= dt;
-  if (Math.random() < dt * 3.4) {
-    const a = Math.random() * 7;
+  if (Math.random() < dt * (starCam > 0 ? 4.4 : 3.4)) {
+    let [x, z] = [(Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10];
+    if (starCam > 0) {
+      // 見上げているカメラから見て、星の左右と奥に
+      const a = Math.atan2(camera.position.x, camera.position.z);
+      const side = (Math.random() < 0.5 ? -1 : 1) * (0.8 + Math.random() * (W < H ? 2.6 : 5));
+      const deep = Math.random() * 3.5;
+      [x, z] = [Math.cos(a) * side - Math.sin(a) * deep, -Math.sin(a) * side - Math.cos(a) * deep];
+    }
     const c = ['#ff6a55', '#ffd34d', '#7fd4ff', '#8dffb0', '#f39bff'][Math.floor(Math.random() * 5)];
-    sparks.emit(Math.sin(a) * 5, SIZE.h * 0.75 + 0.5 + Math.random() * 4, Math.cos(a) * 5, { n: 75, color: c, speed: 4.2, up: 0.6, life: 1.7, size: 0.32, gravity: 2 });
+    sparks.emit(x, SIZE.h * 0.75 + 0.8 + Math.random() * 4, z, { n: 75, color: c, speed: 4.2, up: 0.6, life: 1.7, size: 0.32, gravity: 2 });
     audio.fx('pop');
   }
 }
@@ -1992,6 +2063,7 @@ function frame(now) {
     preview.update(dt, camera);
   }
   updateEvents(dt);
+  updateShow();
   updateSwirl(dt);
   snowfall.update(dt, serverNow());
   updateGuide(dt);
@@ -2016,6 +2088,7 @@ function frame(now) {
 }
 
 addEventListener('resize', resize);
+if (window.ResizeObserver) new ResizeObserver(() => (canvas.clientWidth !== W || canvas.clientHeight !== H) && resize()).observe(canvas);
 resize();
 document.getElementById('boot')?.remove();
 titleScreen();
