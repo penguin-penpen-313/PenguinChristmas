@@ -2,6 +2,7 @@ import * as THREE from '../vendor/three.min.js';
 import { G, angleDiff, clamp, ease, twoLines } from './util.js';
 import { ITEM } from './data.js';
 import { itemModel, wearModel } from './items3d.js';
+import { POSES, TOYS, toyModel, toyScale } from './toys.js';
 
 // 体は全種共通のシルエット(背の高さ=1)。種類ごとの違いは模様・くちばし・目・飾り羽・横幅で出す。
 const PROFILE = [
@@ -419,7 +420,8 @@ function nameTag(text, mine) {
   return s;
 }
 
-const DUR = { joy: 2.4, eat: 3.0, drink: 3.0, cheers: 3.8, wave: 2.4, bow: 2.2, clap: 2.4, dance: 4.2 };
+const DUR = { joy: 2.4, eat: 3.0, drink: 3.0, cheers: 3.8, wave: 2.4, bow: 2.2, clap: 2.4, dance: 4.2, lift: 5.6, toy: 3.6, jump: 0.74 };
+const JUMP = [0.1, 0.54, 0.52]; // しゃがむ秒数、足がつく秒数、高さ(メートル)
 export const EMOTES = ['wave', 'bow', 'clap', 'dance']; // 表示名は i18n.js の emotes
 
 export class Penguin {
@@ -455,6 +457,8 @@ export class Penguin {
     this.walk = 0;
     this.speed = 0;
     this.heading = 0;
+    this.eye = null;
+    this.eyeA = this.eyeK = 0;
     this.act = null;
     this.eq = {};
     this.worn = {};
@@ -489,21 +493,35 @@ export class Penguin {
       this.eq[k] = id;
     }
   }
+  // もともと向いていた方角。グッズを手に入れたときは少しのあいだ画面のほうを向き、終わるとここへ戻る
+  get facing() {
+    return this.act?.home ?? this.home ?? this.heading;
+  }
   // face: しぐさのあいだ向く方角(省略すると今の向きのまま)
   play(kind, itemId, face) {
+    const home = this.facing;
     this.stopAct();
-    if (!DUR[kind]) return;
-    this.act = { kind, face, t: 0, bites: 0, dur: DUR[kind] || 2.4 };
-    if (ITEM[itemId]) {
-      this.act.model = itemModel(itemId, kind === 'joy' ? 0.42 : 0.3);
-      this.tilt.add(this.act.model);
+    const toy = kind === 'toy' ? TOYS[itemId] : null;
+    if (!DUR[kind] || (kind === 'toy' && !toy)) return;
+    this.act = { kind, face, toy, t: 0, bites: 0, beat: -1, dur: toy?.dur || DUR[kind] };
+    if (kind === 'joy' && Number.isFinite(face)) this.act.home = home;
+    else this.home = undefined;
+    if (toy || ITEM[itemId]) {
+      this.act.model = toy ? toyModel(itemId) : itemModel(itemId, { joy: 0.42, lift: 0.5 }[kind] || 0.3);
+      (toy?.ground ? this.root : this.tilt).add(this.act.model);
     }
   }
   stopAct() {
-    if (this.act?.model) this.tilt.remove(this.act.model);
+    this.act?.model?.removeFromParent();
     this.act = null;
     this.body.rotation.set(0, 0, 0);
     this.tilt.rotation.set(0, 0, 0);
+    this.tilt.scale.set(1, 1, 1);
+  }
+  // ペンギンから見た位置(右・上・前)に光の粒を出す
+  #puff(sparks, x, y, z, o) {
+    const [s, c] = [Math.sin(this.heading), Math.cos(this.heading)];
+    sparks?.emit(this.x + x * c + z * s, this.root.position.y + y, this.z - x * s + z * c, o);
   }
   // sparks を渡すと、食べかすや喜びのきらきらも出す
   update(dt, camera, sparks) {
@@ -512,11 +530,15 @@ export class Penguin {
     this.phase += dt * 9.5 * this.walk;
     const w = this.walk;
     const sw = Math.sin(this.phase);
-    if (this.act && Number.isFinite(this.act.face)) this.heading += angleDiff(this.heading, this.act.face) * ease(9, dt);
-    this.root.rotation.y = this.heading;
+    if (this.speed > 0.1) this.home = undefined;
+    const face = this.act ? this.act.face : this.home;
+    if (Number.isFinite(face)) this.heading += angleDiff(this.heading, face) * ease(9, dt);
+    // eye(カメラの位置)があれば、立ちどまっているあいだ、そちらを向いて見せる。本当の向きは変えない
+    this.eyeK += ((this.eye && this.speed < 0.1 ? 1 : 0) - this.eyeK) * ease(8, dt);
+    this.eyeA = this.eye ? Math.atan2(this.eye.x - this.x, this.eye.z - this.z) : this.eyeA;
+    this.root.rotation.y = this.heading + (this.eyeK > 0.001 ? angleDiff(this.heading, this.eyeA) * this.eyeK : 0);
     this.tilt.rotation.z = sw * 0.13 * w;
     this.tilt.rotation.y = -sw * 0.07 * w;
-    this.tilt.position.y = Math.abs(Math.cos(this.phase)) * 0.018 * w;
     this.body.scale.y = 1;
     const breathe = Math.sin(this.clock * 2.1) * 0.03;
     let lift = 0.46 + breathe + w * 0.25;
@@ -524,11 +546,20 @@ export class Penguin {
     let holdFwd = this.eq.d ? 0.5 : 0;
     let wave = null;
     let step = 0;
+    let up = 0; // 足が地面からはなれている高さ
+    let pose = null;
+    if (this.talk > 0) {
+      // しゃべっているあいだ、体が小さくはずむ
+      this.talk -= dt;
+      this.tilt.rotation.z += Math.sin(this.clock * 9) * 0.05;
+      this.body.scale.y = 1 + Math.abs(Math.sin(this.clock * 9)) * 0.025;
+    }
     if (this.footL) {
       this.footL.position.set(0.115, Math.max(0, sw) * 0.05 * w, sw * 0.07 * w);
       this.footR.position.set(-0.115, Math.max(0, -sw) * 0.05 * w, -sw * 0.07 * w);
     }
-    this.hand.visible = !this.act;
+    this.hand.visible = !this.act || this.act.kind === 'jump';
+    if (!this.act) this.tilt.rotation.x = 0;
     if (this.act) {
       const a = this.act;
       a.t += dt;
@@ -544,6 +575,48 @@ export class Penguin {
           a.model.rotation.y = a.t * 2.2;
         }
         if (sparks && Math.random() < dt * 16) sparks.emit(this.x, 1.35, this.z, { n: 2, speed: 0.7, up: 0.5, spread: 0.5, life: 0.8, size: 0.1 });
+      } else if (a.kind === 'jump') {
+        // うれしいジャンプ。のる・こえるための物ではないので、場所は変わらない
+        const [t0, t1, high] = JUMP;
+        const q = clamp((a.t - t0) / (t1 - t0), 0, 1);
+        up = high * 4 * q * (1 - q);
+        const squash = a.t < t0 ? Math.sin((a.t / t0) * Math.PI * 0.5) : a.t > t1 ? 1 - (a.t - t1) / (a.dur - t1) : -0.5 * (1 - q);
+        this.tilt.scale.set(1 + squash * 0.07, 1 - squash * 0.13, 1 + squash * 0.07);
+        const air = Math.sin(q * Math.PI);
+        lift += air * (1.5 + Math.sin(a.t * 34) * 0.35);
+        this.tilt.rotation.x = -0.1 * air;
+        this.tilt.rotation.z *= 1 - air;
+        holdFwd *= 1 - air;
+        const land = a.t > t1 ? 1 : 0;
+        if (land > a.bites) {
+          a.bites = land;
+          sparks?.emit(this.x, 0.06, this.z, { n: 9, color: '#e8f3ff', speed: 0.9, up: 0.25, life: 0.6, size: 0.13, spread: 0.35, gravity: 1.5 });
+          sparks?.emit(this.x, 0.9, this.z, { n: 5, speed: 0.8, up: 0.5, life: 0.7, size: 0.11, spread: 0.5 });
+        }
+      } else if (a.kind === 'lift') {
+        // 両手で高くかかげて、ゆっくり左右に見せる
+        const k = fade * fade * (3 - 2 * fade);
+        swing = (2.62 + Math.sin(a.t * 2.4) * 0.05) * k;
+        lift = lift * (1 - k) + 0.16 * k;
+        holdFwd = 0;
+        this.tilt.rotation.y += Math.sin(a.t * 1.7) * (this.eye ? 0.12 : 0.7) * k; // 写真では正面のまま
+        this.tilt.rotation.x = -0.07 * k;
+        if (a.model) {
+          a.model.position.set(0, 0.55 + 0.43 * k + Math.sin(a.t * 2.4) * 0.015, this.eq.h ? 0.42 : 0.3);
+          a.model.scale.setScalar(a.model.userData.s * clamp(a.t * 5, 0.01, 1) * clamp((a.dur - a.t) * 5, 0.01, 1));
+          a.model.rotation.y = Math.sin(a.t * 1.1) * (this.eye ? 0.15 : 0.5);
+        }
+        if (sparks && Math.random() < dt * 9) this.#puff(sparks, (Math.random() - 0.5) * 0.7, 1.25, 0.3, { n: 1, speed: 0.35, up: 0.4, spread: 0.4, life: 1, size: 0.13, gravity: 0.2 });
+      } else if (a.kind === 'toy') {
+        pose = { swingL: 0, swingR: 0, liftL: lift, liftR: lift, rx: 0, ry: 0, rz: 0, up: 0 };
+        toyScale(a.model, a.t, a.dur);
+        POSES[a.toy.do]({ m: a.model, t: a.t, k: fade, o: pose, y: a.toy,
+          puff: (x, y, z, o) => a.dur - a.t > 0.3 && this.#puff(sparks, x, y, z, o),
+          beat: (n) => Math.floor(n) > a.beat && ((a.beat = Math.floor(n)), true) });
+        this.tilt.rotation.x = pose.rx;
+        this.tilt.rotation.y += pose.ry;
+        this.tilt.rotation.z += pose.rz;
+        up = pose.up;
       } else if (a.kind === 'wave') {
         wave = fade * (2.35 + Math.sin(a.t * 11) * 0.38);
         this.tilt.rotation.z -= 0.1 * fade;
@@ -597,22 +670,34 @@ export class Penguin {
           sparks?.emit(this.x + hx * 0.45, 0.72, this.z + hz * 0.45, { n: 7, color: a.kind === 'eat' ? '#e8b878' : '#ffffff', speed: 0.45, up: a.kind === 'eat' ? 0.5 : 0.7, life: 0.6, size: 0.07, gravity: a.kind === 'eat' ? 2.4 : -0.2 });
         }
       }
-      if (a.t >= a.dur) this.stopAct();
-    } else this.tilt.rotation.x = 0;
+      if (a.t >= a.dur) {
+        this.home = a.home;
+        this.stopAct();
+      }
+    }
+    this.tilt.position.y = Math.abs(Math.cos(this.phase)) * 0.018 * w + up;
     this.fl.rotation.set(-swing, 0, lift);
-    if (wave === null) this.fr.rotation.set(-swing - holdFwd, 0, -lift - holdFwd * 0.35);
+    if (pose) {
+      this.fl.rotation.set(-pose.swingL, 0, pose.liftL);
+      this.fr.rotation.set(-pose.swingR, 0, -pose.liftR);
+    } else if (wave === null) this.fr.rotation.set(-swing - holdFwd, 0, -lift - holdFwd * 0.35);
     else this.fr.rotation.set(0, 0, -Math.max(lift, wave));
     if (step && this.footL) {
       this.footL.position.y = Math.max(0, step) * 0.06;
       this.footR.position.y = Math.max(0, -step) * 0.06;
     }
+    if (up && this.footL) {
+      this.footL.position.y += up;
+      this.footR.position.y += up;
+    }
+    this.shadow?.scale.setScalar(1 - up * 0.5);
     if (this.tag && camera) {
       const d = camera.position.distanceTo(this.root.position);
       const s = clamp(d / 7, 0.55, 2.6) * 1.55;
       const { w, h } = this.tag.userData;
       this.tag.scale.set(s * w, s * h, 1);
       const hat = this.eq.h === 'muetze' ? 0.24 : ITEM[this.eq.h]?.shop === 'maske' ? 0.2 : 0;
-      this.tag.position.y = 1.1 + hat + s * (h / 2 - 0.024) + (this.act?.kind === 'joy' ? 0.42 : 0);
+      this.top = this.tag.position.y = 1.1 + hat + s * (h / 2 - 0.024) + ({ joy: 0.42, lift: 0.52 }[this.act?.kind] || 0) + up;
     }
   }
   dispose() {
@@ -639,12 +724,13 @@ export function emoteIcons(species, px = 144) {
   cam.position.set(0, 0.75, 3.1);
   cam.lookAt(0, 0.55, 0);
   const out = {};
-  for (const [kind, at, turn] of [['wave', 0.8, 0.2], ['bow', 1.1, 0.9], ['clap', 1.05, 0.5], ['dance', 1.1, -0.2]]) {
+  for (const [kind, at, turn] of [['wave', 0.8, 0.2], ['bow', 1.1, 0.9], ['clap', 1.05, 0.5], ['dance', 1.1, -0.2], ['lift', 1.0, 0]]) {
     const p = new Penguin(species);
     p.shadow.visible = false;
     p.place(0, 0, turn);
-    p.play(kind);
+    p.play(kind, kind === 'lift' ? 'geschenk' : '');
     p.update(at);
+    if (kind === 'lift') p.root.scale.setScalar(0.74); // 頭の上の物まで入るように
     scene.add(p.root);
     r.render(scene, cam);
     out[kind] = r.domElement.toDataURL('image/png');

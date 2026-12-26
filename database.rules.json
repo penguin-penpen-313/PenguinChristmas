@@ -64,6 +64,12 @@
                 "$other": { ".validate": false }
               }
             },
+            // おしゃべりの吹き出し。t=文(30文字まで) n=何回目か
+            "say": {
+              "t": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 30" },
+              "n": { ".validate": "newData.isNumber()" },
+              "$other": { ".validate": false }
+            },
             "ask": {
               "to": { ".validate": "newData.isString() && newData.val().length <= 40" },
               "t": { ".validate": "newData.isString() && newData.val().length <= 30" },

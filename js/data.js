@@ -258,7 +258,7 @@ export const STALLS = [
 export const STALL = Object.fromEntries(STALLS.map((s) => [s.id, s]));
 
 // 市場のならび: every 秒ごとに全部の店が入れかわる。pick は1回に出る数(合計10軒)、show は1軒にならぶ品物の上限
-export const MARKET = { every: 900, pick: { play: 3, luck: 1, food: 3, goods: 3 }, show: 6 };
+export const MARKET = { every: 600, pick: { play: 3, luck: 1, food: 3, goods: 3 }, show: 6 };
 
 // 腕だめし。need: 景品1つに必要な数(もらうと0にもどる)。景品は、その店の物からランダムに1つ。
 // 的の速さや当たりやすさは games.js と games2.js
@@ -294,10 +294,14 @@ export const drawPrice = (price) => Math.ceil(price / 2); // にぎわいの店�
 export const GROUND = { every: 28, max: 3 };
 
 // ツリー: 飾れる場所の数、1人が飾れる数、メッセージの長さ。変えるときは database.rules.json の同じ数字も直す。
-// low〜high: 飾りが0個のときの高さと、いっぱい(full 個)のときの高さ(メートル)。
+// low〜high: 飾りが0個のときの高さと、いっぱい(full 個)のときの高さ(メートル)。ペンギンの背は1メートル。
+// party: この高さから、1メートル育つたびにお祝い。fire は花火つきの高さ
 // gifts: はじめてその高さをこえたときの記念品 [メートル, グッズ]
-export const TREE = { spots: 400, each: 10, text: 60, low: 5.6, high: 15, full: 200, gifts: [[7, 'spitze'], [8, 'schnuppe'], [9, 'krone']] };
+export const TREE = { spots: 400, each: 10, text: 60, low: 3, high: 15, full: 200, party: 4, fire: [8, 10, 12, 15], gifts: [[5, 'spitze'], [6, 'schnuppe'], [7, 'krone']] };
 export const treeHeight = (n) => TREE.low + (TREE.high - TREE.low) * Math.min(1, n / TREE.full) ** 0.6;
+
+// おしゃべり: 1回の文字数(database.rules.json の say の数字も同じにする)、つぎに話せるまでの秒数
+export const CHAT = { text: 30, wait: 1 };
 
 // ツリーの雰囲気が変わる間隔(秒)、色がうつりかわるのにかける時間、出店の入れかえからずらす時間。中身は mood.js
 export const MOOD = { every: 900, blend: 90, shift: 450 };

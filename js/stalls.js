@@ -319,7 +319,7 @@ export class Stalls {
     r.keeper?.dispose();
     const k = new Penguin(s.keeper, { keeper: true });
     k.place(r.p.x * (1 - 0.12 / R_STALL), r.p.z * (1 - 0.12 / R_STALL), r.p.a + PI);
-    k.root.position.y = 0.42;
+    k.root.position.y = 0.42; // カウンターの中の台
     k.setEquip(s.wear || (r.i % 3 === 0 ? { h: 'muetze' } : r.i % 3 === 1 ? { n: 'schal' } : { h: 'ohren' }));
     this.scene.add(k.root);
     r.keeper = k;
@@ -336,13 +336,22 @@ export class Stalls {
   get busy() {
     return this.rows.some((r) => r.next || r.t);
   }
+  // (x, z) から reach メートルより近い、いちばん近くの店員さん。戻り値は { d:距離, keeper } か null
+  keeperNear(x, z, reach) {
+    let best = null;
+    for (const { keeper } of this.rows) {
+      const d = keeper ? Math.hypot(keeper.x - x, keeper.z - z) : Infinity;
+      if (d < (best?.d ?? reach)) best = { d, keeper };
+    }
+    return best;
+  }
   // だれかが (x, z) でしぐさをしたら、いちばん近い店員さんが同じしぐさを返す
   greet(x, z, kind) {
-    const near = this.rows.map((r) => [Math.hypot(r.p.x - x, r.p.z - z), r]).sort((a, b) => a[0] - b[0])[0];
-    if (!near || near[0] > 5.2 || !near[1].keeper) return;
-    const back = { drink: 'cheers', cheers: 'cheers', joy: 'clap', eat: 'bow' }[kind] || kind;
-    if (!EMOTES.includes(back) && back !== 'cheers') return;
-    near[1].keeper.reply = { back, wait: 0.5 + Math.random() * 0.35 };
+    const near = this.keeperNear(x, z, 5.2);
+    if (!near) return;
+    const back = { drink: 'cheers', cheers: 'cheers', joy: 'clap', lift: 'clap', toy: 'clap', eat: 'bow' }[kind] || kind;
+    if (!EMOTES.includes(back) && back !== 'cheers' && back !== 'jump') return;
+    near.keeper.reply = { back, wait: 0.5 + Math.random() * 0.35 };
   }
   update(dt, focus) {
     for (const r of this.rows) {

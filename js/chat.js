@@ -1,0 +1,131 @@
+import * as THREE from '../vendor/three.min.js';
+import { CHAT } from './data.js';
+import { t } from './i18n.js';
+import { h } from './ui.js';
+import { clamp } from './util.js';
+
+// ペンギンのおしゃべり。頭の上の吹き出しと、書きこむ欄。
+
+const GAP = 6;
+const at = new THREE.Vector3();
+export class Says {
+  constructor() {
+    this.layer = h('div', { class: 'says', role: 'log', 'aria-live': 'polite' });
+    document.getElementById('ui').prepend(this.layer); // ボタンやパネルより奥
+    this.list = new Map();
+  }
+  #put(key, p, text, left, kind = '') {
+    this.drop(key);
+    const el = h('p', { class: `say ${kind}` }, text);
+    this.layer.append(el);
+    this.list.set(key, { p, el, left, w: el.offsetWidth, h: el.offsetHeight });
+  }
+  // p のペンギンに text をしゃべらせる。長い文ほど長く出しておく
+  say(key, p, text) {
+    this.#put(key, p, text, 4.5 + text.length * 0.13, key === 'me' ? 'mine' : '');
+    p.talk = 0.5 + text.length * 0.06;
+  }
+  // だれかが写真のタイマーを押した。その人の上に、のこり秒数を出す
+  count(key, p, sec) {
+    this.#put(key, p, `📷 ${sec}`, sec, 'shot');
+    this.list.get(key).count = true;
+  }
+  drop(key) {
+    this.list.get(key)?.el.remove();
+    this.list.delete(key);
+  }
+  clear() {
+    for (const k of [...this.list.keys()]) this.drop(k);
+  }
+  update(dt, camera, W, H, show) {
+    this.layer.hidden = !show;
+    const placed = [];
+    const rows = [];
+    for (const [key, s] of this.list) {
+      s.left -= dt;
+      if (s.left <= 0 || !s.p.root.parent) {
+        this.drop(key);
+        continue;
+      }
+      if (s.count) s.el.textContent = `📷 ${Math.ceil(s.left)}`;
+      s.d = camera.position.distanceTo(s.p.root.position);
+      rows.push(s);
+    }
+    if (!show) return;
+    // 近い人から順に置き、重なったら上へずらす
+    for (const s of rows.sort((a, b) => a.d - b.d)) {
+      const { p, el } = s;
+      at.set(p.x, p.top + p.tag.scale.y * 0.42, p.z).project(camera);
+      const px = (at.x * 0.5 + 0.5) * W;
+      el.hidden = at.z > 1 || px < -40 || px > W + 40 || s.d > 24;
+      if (el.hidden) continue;
+      const k = clamp(9 / s.d, 0.72, 1);
+      const [w, high] = [s.w * k, s.h * k];
+      const x = clamp(px, w / 2 + 8, Math.max(w / 2 + 8, W - w / 2 - 8));
+      let y = clamp((0.5 - at.y * 0.5) * H, high + 8, H - 8);
+      for (let again = true; again; ) {
+        again = false;
+        for (const r of placed) {
+          if (Math.abs(r.x - x) < (r.w + w) / 2 + GAP && y > r.y - r.h - GAP && y - high < r.y + GAP) {
+            y = r.y - r.h - GAP - 8;
+            again = true;
+          }
+        }
+      }
+      placed.push({ x, y, w, h: high });
+      el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%) scale(${k})`;
+      el.style.setProperty('--tail', `${clamp((px - x) / k, 20 - s.w / 2, s.w / 2 - 20)}px`);
+      el.style.opacity = Math.min(1, s.left * 3);
+    }
+  }
+}
+
+// 書きこむ欄。send(文) は、送れたら null、止めたらその理由を返す。
+// touch=true(スマホ)では、送ったあとも開いたままにして、続けて書ける
+export function chatBox({ send, onclose, touch }) {
+  const left = h('p', { class: 'left', role: 'status' });
+  const note = (text = '', warn = false) => {
+    left.textContent = text;
+    left.classList.toggle('warn', warn);
+    left.hidden = !text;
+  };
+  const input = h('input', { type: 'text', maxLength: CHAT.text, placeholder: t('chatHolder', CHAT.text), 'aria-label': t('chat'), autocomplete: 'off', enterKeyHint: 'send', oninput: () => note(input.value.length > CHAT.text - 11 ? t('charsLeft', CHAT.text - input.value.length) : '') });
+  const vv = window.visualViewport;
+  // スマホのキーボードに隠れないよう、見えている範囲のすぐ下に置く
+  const fit = () => vv && el.style.setProperty('--kb', `${Math.max(0, innerHeight - vv.height - vv.offsetTop)}px`);
+  const close = () => {
+    if (!el.isConnected) return;
+    vv?.removeEventListener('resize', fit);
+    vv?.removeEventListener('scroll', fit);
+    el.remove();
+    onclose();
+  };
+  const go = () => {
+    const text = input.value.replace(/[\u0000-\u001f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, CHAT.text);
+    if (!text) return touch ? undefined : close();
+    const stop = send(text);
+    if (stop) return note(stop, true);
+    input.value = '';
+    note();
+    if (!touch) close();
+  };
+  input.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.isComposing || e.keyCode === 229) return; // 日本語の変換を決めるEnterでは送らない
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (!e.repeat) go();
+    } else if (e.key === 'Escape') close();
+  });
+  input.addEventListener('blur', () => setTimeout(() => document.activeElement !== input && !input.value && close(), 160));
+  const keep = (e) => e.preventDefault(); // ボタンを押しても、キーボードが閉じないように
+  const el = h('form', { class: 'chat', onsubmit: (e) => {
+    e.preventDefault();
+    go();
+  } }, left, h('div', {}, input, h('button', { class: 'btn small', type: 'submit', onmousedown: keep }, t('send')), h('button', { class: 'close', type: 'button', 'aria-label': t('close'), onmousedown: keep, onclick: close }, '×')));
+  note();
+  vv?.addEventListener('resize', fit);
+  vv?.addEventListener('scroll', fit);
+  fit();
+  return { el, close, focus: () => input.focus() };
+}

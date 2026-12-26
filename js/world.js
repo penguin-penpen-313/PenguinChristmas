@@ -94,10 +94,10 @@ function groundTexture() {
   c.fillStyle = '#39456c';
   c.beginPath();
   c.arc(0, 0, 11.6 * k, 0, 7);
-  c.arc(0, 0, 3.0 * k, 0, 7, true);
+  c.arc(0, 0, 1.2 * k, 0, 7, true); // 木が小さいうちは、根もとの近くまで歩ける
   c.fill();
   c.fillRect(-1.9 * k, 11 * k, 3.8 * k, 7 * k);
-  for (let r = 3.2; r < 11.7; r += 0.42) {
+  for (let r = 1.1; r < 11.7; r += 0.42) {
     const n = Math.round((Math.PI * 2 * r) / 0.52);
     for (let i = 0; i < n; i++) {
       const a = ((i + (Math.round(r / 0.42) % 2) * 0.5) / n) * Math.PI * 2;
@@ -109,7 +109,7 @@ function groundTexture() {
   // 吹きだまり
   for (let i = 0; i < 90; i++) {
     const a = rnd() * 7;
-    const r = rnd() < 0.7 ? 11.5 + rnd() * 0.9 : 2.6 + rnd() * 0.6;
+    const r = rnd() < 0.7 ? 11.5 + rnd() * 0.9 : 0.9 + rnd() * 0.5;
     if (Math.cos(a) > 0.98 && r > 5) continue;
     c.fillStyle = 'rgba(176,196,232,.85)';
     c.beginPath();

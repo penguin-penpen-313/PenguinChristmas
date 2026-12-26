@@ -5,7 +5,7 @@ import { TREE, treeHeight } from './data.js';
 // まんなかのツリー。飾りの数で高さが変わり、時刻で雰囲気(mood.js)が変わる。
 // 形は高さ UNIT メートルの見本として作り、いまの大きさ SIZE に合わせてのばしちぢみさせる。
 export const UNIT = 9.6;
-export const SIZE = { h: treeHeight(0), sy: 1, sw: 1 }; // h=高さ sy=たての倍率 sw=よこの倍率
+export const SIZE = { h: treeHeight(0), sy: 1, sw: 1, deco: 1, star: 1 }; // h=高さ sy=たての倍率 sw=よこの倍率 deco=飾りの倍率 star=星の倍率
 export const unitRadius = (y) => clamp(2.75 * (1 - (y - 0.7) / (UNIT - 0.5)), 0, 2.75);
 export const treeRadius = (y) => unitRadius(y / SIZE.sy) * SIZE.sw;
 export const TRUNK = { x: 0, z: 0, r: 3.3 }; // 歩けない円
@@ -13,10 +13,12 @@ function setSize(h) {
   SIZE.h = h;
   SIZE.sy = h / UNIT;
   SIZE.sw = SIZE.sy ** 0.75; // 太るより、背がのびるほうを大きく
+  SIZE.deco = clamp(0.4 + h * 0.086, 0.6, 1); // 7メートルから先は、飾りの大きさは同じ
+  SIZE.star = 0.25 + SIZE.sw * 0.75;
   TRUNK.r = 3.3 * SIZE.sw;
 }
 setSize(SIZE.h);
-const top = () => SIZE.h + 0.62 * SIZE.sw; // 星の高さ
+const top = () => SIZE.h + 0.62 * SIZE.star; // 星の高さ
 
 const BULBS = 640;
 const WHITE = new THREE.Color('#ffffff');
@@ -133,7 +135,7 @@ export class Tree {
     this.want = h;
     this.spots = spots;
     const g = (h - TREE.low) / (TREE.high - TREE.low);
-    this.level = clamp(0.4 + g * 1.4, 0, 1);
+    this.level = clamp(0.3 + g * 1.5, 0, 1);
     this.bulbs.forEach((b, i) => {
       b.want = (i * 0.618) % 1 < this.level || spots.some((p) => (p.x - b.x) ** 2 + (p.y - b.y) ** 2 + (p.z - b.z) ** 2 < 0.52) ? 1 : 0;
     });
@@ -152,7 +154,7 @@ export class Tree {
     this.crown.scale.set(sw, sy, sw);
     this.foot.scale.setScalar(sw);
     this.star.position.y = top();
-    this.star.scale.setScalar(sw);
+    this.star.scale.setScalar(SIZE.star);
     this.starAt.y = top();
     this.glow.position.y = top();
     this.light.position.set(0, h * 0.44, 0);
@@ -166,7 +168,7 @@ export class Tree {
       let p = null;
       for (let k = 0; k <= 18; k++) {
         const t = k / 18;
-        const q = [x * t, y0 + (y - y0) * t - Math.sin(t * Math.PI) * (0.6 + h * 0.09), z * t];
+        const q = [x * t, y0 + (y - y0) * t - Math.sin(t * Math.PI) * (0.3 + h * 0.11), z * t];
         if (p) {
           line.setXYZ(i++, ...p);
           line.setXYZ(i++, ...q);
@@ -189,7 +191,7 @@ export class Tree {
     const soft = Math.min(1, dt * 1.6);
     const { color, size } = this.dots.geometry.attributes;
     const [one, two] = [new THREE.Color(), new THREE.Color()];
-    const big = 0.85 + SIZE.sw * 0.15;
+    const big = clamp(0.3 + SIZE.sw * 0.75, 0.5, 0.85 + SIZE.sw * 0.15);
     this.bulbs.forEach((b, i) => {
       b.now += (b.want - b.now) * soft;
       size.array[i] = (0.09 + 0.38 * b.now) * big;
@@ -211,7 +213,7 @@ export class Tree {
     this.star.material.color.copy(one).multiplyScalar(2);
     const g = this.glow.geometry.attributes;
     g.color.setXYZ(0, one.r, one.g, one.b);
-    g.size.setX(0, (2.2 + 2.6 * this.level) * SIZE.sw + this.flashK * 5);
+    g.size.setX(0, (2.2 + 2.6 * this.level) * SIZE.star + this.flashK * 5);
     g.color.needsUpdate = g.size.needsUpdate = true;
     this.light.color.lerpColors(m.a.lightC, m.b.lightC, k);
     this.light.intensity = (26 + this.level * 34) * SIZE.sy + this.flashK * 30 + Math.sin(t * 3.1) * 2;

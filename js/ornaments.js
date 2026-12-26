@@ -5,8 +5,9 @@ import { itemParts } from './items3d.js';
 import { SIZE as TREE_SIZE, unitRadius } from './tree3d.js';
 
 export const COLORS = ['#ff5a4d', '#ffc24a', '#4fa3ff', '#4ed08a', '#d974e8', '#f4f6ff']; // 飾りにそえる灯りの色
-const SIZE = 0.6; // 飾りの大きさ(メートル)
-const GAP = 0.5; // 飾るときに、となりの飾りとあける間(メートル)
+// 飾りの大きさと、飾るときにとなりとあける間(メートル)。木が小さいうちは、飾りも少し小さい
+const size = () => 0.6 * TREE_SIZE.deco;
+const gap = () => 0.5 * TREE_SIZE.deco;
 const MAX = 260; // 消えていく途中の飾りも描くので、少し多めに
 const FADE = 2.6; // 退室した人の飾りがほどけて消えるまでの秒数
 const UP = new THREE.Vector3(0, 1, 0);
@@ -145,6 +146,7 @@ export class Ornaments {
     const v = new THREE.Vector3();
     const s = new THREE.Vector3();
     const near = [...this.used].filter((i) => i !== mine).map((i) => onTree(i));
+    const near2 = gap() ** 2;
     let best = null;
     let bd = Infinity;
     SPOTS.forEach((_, i) => {
@@ -153,7 +155,7 @@ export class Ornaments {
       if ((camera.position.x - s.x) * s.x + (camera.position.z - s.z) * s.z < 0.6) return;
       v.copy(s).project(camera);
       const d = Math.hypot((v.x - x) * camera.aspect, v.y - y);
-      if (d < bd && !near.some((p) => p.distanceToSquared(s) < GAP * GAP)) [bd, best] = [d, i];
+      if (d < bd && !near.some((p) => p.distanceToSquared(s) < near2)) [bd, best] = [d, i];
     });
     return best;
   }
@@ -161,6 +163,7 @@ export class Ornaments {
   #put(kind, x, y, z, ry, rz, s) {
     const i = kind.n++;
     const { o } = this;
+    const SIZE = size();
     o.rotation.set(0, ry, rz);
     o.scale.setScalar(Math.max(0.001, s * SIZE));
     o.position.set(x, y - kind.h * SIZE * s * 0.5, z);
@@ -170,7 +173,7 @@ export class Ornaments {
     // リボンは、飾りの上のはしに
     o.position.y = y + kind.h * SIZE * s * 0.5;
     o.position.addScaledVector(UP, 0.02);
-    o.scale.setScalar(Math.max(0.001, s));
+    o.scale.setScalar(Math.max(0.001, s * TREE_SIZE.deco));
     o.updateMatrix();
     this.bow.setMatrixAt(this.bows, o.matrix);
   }
@@ -180,7 +183,7 @@ export class Ornaments {
     this.glow.material.uniforms.t.value = t;
     for (const k of this.kinds.values()) k.n = 0;
     this.bows = 0;
-    const { position, color, size } = this.glow.geometry.attributes;
+    const { position, color, size: dot } = this.glow.geometry.attributes;
     const col = new THREE.Color();
     // 灯りは飾りのまん中の奥に置く。手前に置くと、飾りの色がにじんで見えなくなる
     const light = (x, y, z, c, s, dim = 0.62) => {
@@ -190,7 +193,7 @@ export class Ornaments {
       this.bow.setColorAt(this.bows, col);
       col.multiplyScalar(dim);
       color.setXYZ(this.bows, col.r, col.g, col.b);
-      size.setX(this.bows, s);
+      dot.setX(this.bows, s * TREE_SIZE.deco);
       this.bows++;
     };
     for (const v of this.live.values()) {
@@ -231,7 +234,7 @@ export class Ornaments {
       light(x, y, z, q.color, 2.4, 0.5);
       this.ring.position.set(x * 1.1, y, z * 1.1);
       this.ring.lookAt(camera.position);
-      this.ring.scale.setScalar(1 + Math.sin(t * 5) * 0.05);
+      this.ring.scale.setScalar((1 + Math.sin(t * 5) * 0.05) * TREE_SIZE.deco);
     }
     for (const k of this.kinds.values()) {
       for (const m of [k.m, k.g]) {
@@ -244,7 +247,7 @@ export class Ornaments {
     this.bow.count = Math.min(this.bows, MAX);
     this.bow.instanceMatrix.needsUpdate = true;
     this.bow.instanceColor.needsUpdate = true;
-    for (const a of [position, color, size]) a.needsUpdate = true;
+    for (const a of [position, color, dot]) a.needsUpdate = true;
     this.glow.geometry.setDrawRange(0, this.bows);
   }
 

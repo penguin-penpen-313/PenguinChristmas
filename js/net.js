@@ -2,7 +2,7 @@ import { ROOM, firebaseConfig } from './config.js';
 import { MAX_NAME, MAX_PLAYERS, TREE } from './data.js';
 
 // 通信はこのファイルに閉じ込めてある。
-// すべて Realtime Database を使う: 入室・位置・しぐさ・ツリーの飾り・交換・BAN。
+// すべて Realtime Database を使う: 入室・位置・しぐさ・おしゃべり・ツリーの飾り・交換・BAN。
 // 出店・ツリーの雰囲気・サンタは、サーバーの時計(now)から各自の画面で計算するので通信しない。
 // ツリーの飾りは「席」の下に入れてある。退室や切断で席が消えると、飾りもいっしょに消える。
 // 位置は毎フレーム送らず、歩いた道すじを0.45秒ぶんずつまとめて送り、受け手がその道すじを再生する。
@@ -64,6 +64,7 @@ class SoloNet extends Base {
   }
   push() {}
   walk() {}
+  async say() {}
   flag() {}
   async leave() {
     this.me = null;
@@ -358,6 +359,12 @@ class FireNet extends Base {
   // 主催者がほかの人の飾りをはずす
   takeDown(slot, k) {
     return this.rt.remove(this.#room(`players/${slot}/tree/${k}`));
+  }
+
+  // ---------- おしゃべり ----------
+  // 直前の1つだけが席に残り、つぎの言葉か退室で消える
+  say(text) {
+    return this.#write({ say: { t: text, n: this.now() } });
   }
 
   // ---------- 見守り ----------
