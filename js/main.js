@@ -17,6 +17,7 @@ import { hasNg } from './ngwords.js';
 import { COLORS, Ornaments, SPOTS, onTree } from './ornaments.js';
 import { EMOTES, Penguin, SPECIES, emoteIcons } from './penguin.js';
 import { Photo } from './photo.js';
+import { Band, PARTS, SnowFall } from './together.js';
 import { TOYS, isToy } from './toys.js';
 import { Trader } from './trade.js';
 import { SIZE, TRUNK, UNIT, treeRadius } from './tree3d.js';
@@ -515,12 +516,13 @@ class Remote {
       if (me && near2(this.p, me) < 9) audio.fx('say');
     }
   }
-  #do({ k, i, f }) {
+  #do({ k, i, f, n }) {
     const { p } = this;
     p.play(k, i, f);
     world.stalls.greet(p.x, p.z, k);
     if (k === 'drink') onDrink(this.info.key, p, i);
-    if (k === 'toy' && isToy(i) && me) audio.toy(TOYS[i].sound, 0.8 * (1 - near2(p, me) / 9));
+    if (k === 'jump') snowfall.jump(this.info.key, p, timeOf(n));
+    if (k === 'toy' && isToy(i)) onToy(this.info.key, p, i, timeOf(n));
   }
   #photo(sec) {
     if (!(sec > 0 && sec <= 10) || !me || near2(this.p, me) > 9) return;
@@ -755,6 +757,8 @@ function toTitle() {
   closeSheet();
   letGo();
   drinks.clear();
+  band.clear();
+  snowfall.clear();
   buddy = null;
   if (game) endGame(false);
   if (photo) endPhoto();
@@ -858,20 +862,24 @@ function leaveSheet(onstay) {
 }
 
 // ---------- グッズ ----------
-let actN = Math.floor(Math.random() * 1e6);
+// しぐさには、した時刻(サーバーの時計)を番号として付ける。みんなでジャンプと合奏は、これで息を合わせる
+let actN = 0;
+const stamp = () => (actN = Math.max(actN + 1, Math.round(serverNow())));
+const timeOf = (n) => (Math.abs(serverNow() - n) < 20_000 ? n : serverNow());
 // face: 向く方角。書かなければ、いま向いているほうのまま
 function perform(k, i = '', face = me.facing) {
   const f = +Math.atan2(Math.sin(face), Math.cos(face)).toFixed(2);
   me.play(k, i, f);
-  net.push({ act: { k, i, f, n: ++actN } });
+  net.push({ act: { k, i, f, n: stamp() } });
   world.stalls.greet(me.x, me.z, k); // 近くの店員さんが、しぐさを返す
   if (k === 'drink') onDrink('me', me, i);
-  if (k === 'toy') audio.toy(TOYS[i].sound);
+  if (k === 'toy') onToy('me', me, i, actN);
 }
 function jump() {
   if (!me || !roaming() || sheetOpen() || (me.act?.kind === 'jump' && me.act.t < 0.6)) return;
   me.play('jump');
-  net.push({ act: { k: 'jump', i: '', n: ++actN } });
+  net.push({ act: { k: 'jump', i: '', n: stamp() } });
+  snowfall.jump('me', me, actN);
   world.stalls.greet(me.x, me.z, 'jump');
   audio.fx('jump');
 }
@@ -942,7 +950,7 @@ function startPhoto() {
   hud.el.hidden = true;
   document.body.classList.add('shooting');
   const pose = emotePanel(() => (pose.el.hidden = true), false);
-  photo = new Photo({ shoot, pose, touch: coarse.matches, close: endPhoto, sound: (n) => audio.fx(n), count: (sec) => net.push({ act: { k: 'photo', i: String(sec), n: ++actN } }) }, photoSaved);
+  photo = new Photo({ shoot, pose, touch: coarse.matches, close: endPhoto, sound: (n) => audio.fx(n), count: (sec) => net.push({ act: { k: 'photo', i: String(sec), n: stamp() } }) }, photoSaved);
   mount(photo.el);
 }
 function endPhoto() {
@@ -968,6 +976,43 @@ function shoot() {
   resize();
   renderer.render(scene, camera);
   return cv;
+}
+
+// ---------- みんなでジャンプ・合奏 ----------
+let fallen = { n: 0, at: -1e9 }; // 前に知らせたときの羽数と時刻
+const snowfall = new SnowFall(world.tree, scene, sparks, (who) => {
+  if (!me) return;
+  if (mode !== 'game') audio.fx('snowfall');
+  if (!who.includes('me') || !free() || (who.length <= fallen.n && clock - fallen.at < 40)) return;
+  fallen = { n: who.length, at: clock };
+  // 落ちる雪を先に見せてから
+  setTimeout(() => me && free() && toast({ title: t('jumpAll', who.length), text: t('jumpAllText'), ms: 3000 }), 1900);
+});
+const band = new Band(scene, audio, {
+  onstart(b) {
+    if (!me || !free() || near2(b, me) > 9) return;
+    if (b.members.has('me')) toast({ title: `♪ ${nameOf(b.song)}`, text: t('bandText'), ms: 4000 });
+    else inviteBand(b, t('bandNow', nameOf(b.song)));
+  },
+  onend(b) {
+    sparks.emit(b.x, 1.3, b.z, { n: 40, speed: 1.5, up: 1.2, life: 1.2, size: 0.13, spread: 1.2 });
+    if (me && mode !== 'game' && near2(b, me) < 9) audio.fx('win');
+  },
+});
+function onToy(key, p, item, at) {
+  const hush = me && mode !== 'game' ? audio.toy(TOYS[item].sound, key === 'me' ? 1 : 0.8 * (1 - near2(p, me) / 9)) : null;
+  if (!PARTS[item]) return;
+  band.play(key, p, item, at, serverNow(), hush);
+  if (key !== 'me' && !band.of(key)) inviteBand(p, t('bandAsk'));
+}
+// 近くで演奏が始まった。楽器を持っていれば、いっしょに鳴らすのをすすめる
+let invited = -1e9;
+function inviteBand(where, title) {
+  if (!me || !free() || trader.active || clock - invited < 25 || near2(where, me) > 3.6 || me.speed > 0.1) return;
+  const mine = PARTS[state.eq.d] ? state.eq.d : Object.keys(PARTS).find((id) => inHand(id) > 0);
+  if (!mine) return;
+  invited = clock;
+  toast({ img: icons[mine], title, text: t('bandWith', nameOf(ITEM[mine])), button: t('bandJoin'), onclick: () => emote('toy', mine), ms: 2500 });
 }
 
 // ---------- 乾杯 ----------
@@ -1910,6 +1955,7 @@ function frame(now) {
   }
   for (const r of others.values()) r.update(dt);
   board.update(dt);
+  band.update(dt, serverNow(), mode === 'game' ? null : me, 'me');
   if (mode === 'game') {
     if (me) me.speed = 0;
     updateGame(dt);
@@ -1943,6 +1989,7 @@ function frame(now) {
   }
   updateEvents(dt);
   updateSwirl(dt);
+  snowfall.update(dt, serverNow());
   updateGuide(dt);
   updateParty(dt);
   sparks.update(dt);
@@ -1981,5 +2028,5 @@ Promise.all([
 }).catch(() => {});
 
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
-  window.game = { says, audio, jump, talk, openChat, startPhoto, endPhoto, liftUp, playToy, bagSheet, get photo() { return photo; }, get chat() { return chat; }, get state() { return state; }, get me() { return me; }, get net() { return net; }, get mode() { return mode; }, get stage() { return game?.stage; }, get spot() { return spot; }, others, board, ornaments, trader, drinks, clinks, emote, use, get placing() { return placing; }, get gaze() { return gaze; }, get lucky() { return lucky; }, get market() { return market; }, get mood() { return mood; }, get lastSpot() { return spot; }, sparks, SIZE, treeNow, shopSheet, gameSheet, luck, startGame, guideTo, treeMode, edible, santa, icons, inHand, cam, renderer, camera, world, addCoins, obtain, celebrate, itemModel };
+  window.game = { band, snowfall, says, audio, jump, talk, openChat, startPhoto, endPhoto, liftUp, playToy, bagSheet, get photo() { return photo; }, get chat() { return chat; }, get state() { return state; }, get me() { return me; }, get net() { return net; }, get mode() { return mode; }, get stage() { return game?.stage; }, get spot() { return spot; }, others, board, ornaments, trader, drinks, clinks, emote, use, get placing() { return placing; }, get gaze() { return gaze; }, get lucky() { return lucky; }, get market() { return market; }, get mood() { return mood; }, get lastSpot() { return spot; }, sparks, SIZE, treeNow, shopSheet, gameSheet, luck, startGame, guideTo, treeMode, edible, santa, icons, inHand, cam, renderer, camera, world, addCoins, obtain, celebrate, itemModel };
 }

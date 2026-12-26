@@ -1,5 +1,6 @@
+import { FRAMES, framed } from './frames.js';
 import { t } from './i18n.js';
-import { h, icon, sheet, toast } from './ui.js';
+import { choice, h, icon, sheet, toast } from './ui.js';
 import { clamp } from './util.js';
 
 // 写真モードの画面と、とれた写真の保存。写真には3D画面だけがうつり、ボタンや吹き出しは入らない。
@@ -12,7 +13,7 @@ export const VIEW = { near: 1.9, far: 13, low: -0.6, high: 1.1 }; // よれる�
 export class Photo {
   constructor(app, saved) {
     this.app = app;
-    Object.assign(this, { names: true, face: true, timer: 3, d: 4.8, pitch: 0.16, left: 0, fingers: new Map() }, saved);
+    Object.assign(this, { names: true, face: true, timer: 3, frame: 'none', d: 4.8, pitch: 0.16, left: 0, fingers: new Map() }, saved);
     const tool = (name, label, onclick) => h('button', { onclick }, h('i', {}, icon(name)), h('span', {}, label));
     this.bNames = tool('tag', t('photoNames'), () => this.#set({ names: !this.names }));
     this.bFace = tool('eye', t('photoFace'), () => this.#set({ face: !this.face }));
@@ -40,8 +41,8 @@ export class Photo {
     this.#set({ names: !this.names });
   }
   get saved() {
-    const { names, face, timer } = this;
-    return { names, face, timer };
+    const { names, face, timer, frame } = this;
+    return { names, face, timer, frame };
   }
 
   // ---------- 指とマウス: 1本でまわす、2本で大きさを変える ----------
@@ -106,20 +107,44 @@ export class Photo {
     this.flash.classList.remove('on');
     void this.flash.offsetWidth;
     this.flash.classList.add('on');
-    cv.toBlob((blob) => this.el.isConnected && blob && setTimeout(() => this.el.isConnected && this.#result(blob, cv.width / cv.height), 350), 'image/jpeg', 0.93);
+    setTimeout(() => this.el.isConnected && this.#result(cv), 350);
   }
-  #result(blob, ratio) {
+  // とれた写真の紙。フレームは何度でも選びなおせる
+  #result(shot) {
     const d = new Date();
     const two = (n) => String(n).padStart(2, '0');
-    const name = `christmas-market-${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}.jpg`;
-    const file = new File([blob], name, { type: 'image/jpeg' });
-    const url = URL.createObjectURL(blob);
-    const share = this.app.touch && navigator.canShare?.({ files: [file] });
-    sheet({ title: t('photoDone'), onclose: () => setTimeout(() => URL.revokeObjectURL(url), 60_000) },
-      h('img', { class: 'shot', src: url, alt: t('photoDone'), style: { 'aspect-ratio': String(ratio) } }),
-      h('div', { class: 'row' },
-        h('a', { class: 'btn', href: url, download: name }, t('photoSave')),
-        share && h('button', { class: 'btn sub', onclick: () => navigator.share({ files: [file] }).catch((e) => e.name !== 'AbortError' && toast({ title: t('photoShareFail') })) }, t('photoShare'))),
-      this.app.touch && h('p', { class: 'hint' }, t('photoHold')));
+    const base = `christmas-market-${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}`;
+    const urls = [];
+    let file = null;
+    let turn = 0;
+    const img = h('img', { class: 'shot', alt: t('photoDone'), style: { 'aspect-ratio': String(shot.width / shot.height) } });
+    const link = h('a', { class: 'btn' }, t('photoSave'));
+    const share = this.app.touch && !!navigator.canShare?.({ files: [new File([''], 'a.jpg', { type: 'image/jpeg' })] })
+      && h('button', { class: 'btn sub', onclick: () => file && navigator.share({ files: [file] }).catch((e) => e.name !== 'AbortError' && toast({ title: t('photoShareFail') })) }, t('photoShare'));
+    const draw = async () => {
+      const mine = ++turn;
+      const cv = await framed(shot, this.frame, d);
+      const blob = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.93));
+      if (mine !== turn || !blob) return; // つづけて選んだときは、最後のものだけ
+      const name = `${base}${this.frame === 'none' ? '' : `-${this.frame}`}.jpg`;
+      file = new File([blob], name, { type: 'image/jpeg' });
+      const url = URL.createObjectURL(blob);
+      urls.push(url);
+      img.style.aspectRatio = String(cv.width / cv.height);
+      img.src = link.href = url;
+      link.download = name;
+    };
+    sheet({ title: t('photoDone'), onclose: () => {
+      turn++;
+      setTimeout(() => urls.forEach((u) => URL.revokeObjectURL(u)), 60_000);
+    } },
+    img,
+    choice('frame', t('photoFrame'), t('photoFrames'), FRAMES.indexOf(this.frame), (i) => {
+      this.frame = FRAMES[i];
+      draw();
+    }),
+    h('div', { class: 'row' }, link, share),
+    this.app.touch && h('p', { class: 'hint' }, t('photoHold')));
+    draw();
   }
 }

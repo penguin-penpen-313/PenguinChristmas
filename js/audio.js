@@ -1,4 +1,4 @@
-// 音はすべてその場で合成する(音源ファイルなし)。曲は著作権の切れたドイツのクリスマスキャロル。
+// 音はすべてその場で合成する(音源ファイルなし)。広場の曲は著作権の切れたドイツのクリスマスキャロル。
 const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const hz = (n) => {
   const m = /^([A-G])([b#])?(\d)$/.exec(n);
@@ -36,6 +36,7 @@ export class Audio {
     this.out = this.ctx.createGain();
     this.out.gain.value = this.on ? 1 : 0;
     this.out.connect(this.ctx.destination);
+    this.to = this.out; // いま作っている音の行き先
     this.music = this.ctx.createGain();
     this.music.gain.value = 0.5;
     const echo = this.ctx.createDelay(1);
@@ -48,6 +49,12 @@ export class Audio {
     this.song = 0;
     this.#play();
     document.addEventListener('visibilitychange', () => (document.hidden ? this.ctx.suspend() : this.ctx.resume()));
+  }
+  // 合奏のあいだは、広場の曲をひかえめに
+  duck(on) {
+    if (!this.ctx || this.ducked === on) return;
+    this.ducked = on;
+    this.music.gain.setTargetAtTime(on ? 0.02 : 0.5, this.ctx.currentTime, on ? 0.25 : 0.9);
   }
   toggle() {
     this.on = !this.on;
@@ -109,7 +116,11 @@ export class Audio {
     else if (name === 'grow') seq(['G5', 'B5', 'D6', 'G6', 'B6', 'D7'].map((n, i) => [n, i * 0.09]), 0.12, 1.1);
     else if (name === 'mood') seq(['E5', 'B5', 'F#6', 'G#6', 'B6'].map((n, i) => [n, i * 0.22]), 0.07, 1.8);
     else if (name === 'market') seq([['C6', 0], ['G5', 0.18], ['E6', 0.36], ['C6', 0.54]], 0.12, 1.2);
-    else if (name === 'jump') this.#glide(330, 720, t, 0.16, 0.1);
+    else if (name === 'snowfall') {
+      this.#noise(t, 0.7, 420, 0.42);
+      this.#noise(t + 0.45, 0.9, 260, 0.3);
+      seq(['E7', 'C7', 'G6', 'A6', 'E6'].map((n, i) => [n, 0.1 + i * 0.13]), 0.045, 1.2);
+    } else if (name === 'jump') this.#glide(330, 720, t, 0.16, 0.1);
     else if (name === 'say') seq([['A5', 0], ['D6', 0.06]], 0.045, 0.16);
     else if (name === 'count') seq([['A5', 0]], 0.13, 0.3);
     else if (name === 'shutter') {
@@ -149,15 +160,40 @@ export class Audio {
     g.gain.setValueAtTime(0, when);
     g.gain.linearRampToValueAtTime(vol, when + Math.min(0.03, len * 0.3));
     g.gain.linearRampToValueAtTime(0, when + len);
-    o.connect(g).connect(this.out);
+    o.connect(g).connect(this.to);
     o.start(when);
     o.stop(when + len + 0.02);
   }
-  // おもちゃの音(toys.js の sound)。vol=1 が自分、はなれた人のものは小さく
+  // 合奏の1音(songs.js の event)。wait=いまから何秒後か
+  note(kind, f, wait, len, vol) {
+    if (!this.ctx || !this.on || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime + wait;
+    if (kind === 'bell') this.#bell(f, t, vol, len, this.out);
+    else if (kind === 'flute') {
+      this.#glide(f * 0.985, f, t, len, vol);
+      this.#glide(f * 2, f * 2.003, t, len, vol * 0.18);
+      this.#noise(t, Math.min(0.09, len), f * 2, vol * 0.5);
+    } else if (kind === 'reed') for (const k of [1, 1.007]) this.#glide(f * k, f * k * 1.001, t, len, vol, 'sawtooth');
+    else if (kind === 'jingle') for (const [k, d] of [[2637, 0], [3520, 0.012], [4435, 0.02]]) this.#bell(k, t + d, vol, 0.24, this.out);
+    else if (kind === 'shake') this.#noise(t, 0.05, 3600, vol);
+    else if (kind === 'low') {
+      this.#glide(150, 62, t, 0.2, vol * 0.5);
+      this.#noise(t, 0.12, 190, vol);
+    } else this.#noise(t, 0.06, 420, vol);
+  }
+  // おもちゃの音(toys.js の sound)。vol=1 が自分、はなれた人のものは小さく。戻り値は、途中で止める関数
   toy(name, vol = 1) {
-    if (!this.ctx || !this.on || vol <= 0.02) return;
+    if (!this.ctx || !this.on || vol <= 0.02) return null;
+    const g = this.ctx.createGain();
+    g.connect(this.out);
+    this.to = g;
+    this.#toy(name, vol);
+    this.to = this.out;
+    return () => g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.06);
+  }
+  #toy(name, vol) {
     const t = this.ctx.currentTime + 0.12;
-    const bells = (list, v, len) => list.forEach(([n, d]) => this.#bell(hz(n), t + d, v * vol, len, this.out));
+    const bells = (list, v, len) => list.forEach(([n, d]) => this.#bell(hz(n), t + d, v * vol, len, this.to));
     const times = (n, step, f) => Array.from({ length: n }, (_, i) => f(t + i * step, i));
     // 「もみの木」の出だし
     const tune = [['C5', 0], ['F5', 0.4], ['F5', 1], ['F5', 1.2], ['G5', 1.6], ['A5', 2.4], ['A5', 3], ['A5', 3.2]];
@@ -197,7 +233,7 @@ export class Audio {
     f.frequency.value = freq;
     const g = this.ctx.createGain();
     g.gain.value = vol;
-    s.connect(f).connect(g).connect(this.out);
+    s.connect(f).connect(g).connect(this.to);
     s.start(t);
   }
 }

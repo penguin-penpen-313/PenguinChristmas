@@ -114,6 +114,8 @@ const TEXT = {
   photoShare: ['共有する', 'Share', 'Teilen'],
   photoShareFail: ['共有できませんでした', "Couldn't share it", 'Das Teilen hat nicht geklappt'],
   photoHold: ['保存できないときは、写真を長おししてください。', "If saving doesn't work, press and hold the photo.", 'Falls das Speichern nicht klappt, halte das Foto gedrückt.'],
+  photoFrame: ['フレーム', 'Frame', 'Rahmen'],
+  photoFrames: [['なし', '日付', 'インスタント', 'ポストカード'], ['None', 'Date', 'Instant', 'Postcard'], ['Ohne', 'Datum', 'Sofortbild', 'Postkarte']],
   reconnecting: ['つなぎなおしています…', 'Reconnecting…', 'Verbindung wird wiederhergestellt …'],
   solo: ['おためしモード(ひとり)', 'Trial mode (solo)', 'Probemodus (allein)'],
   room: [(n, m) => `いま ${n}/${m}羽`, (n, m) => `${n}/${m} penguins here`, (n, m) => `${n}/${m} Pinguine hier`],
@@ -126,6 +128,15 @@ const TEXT = {
   cheersAsk: ['となりで飲みものを手に取りました', 'Someone next to you picked up a drink', 'Neben dir hat jemand ein Getränk genommen'],
   cheersWith: [(d) => `${d}で乾杯できます`, (d) => `Raise yours: ${d}`, (d) => `Stoß mit an: ${d}`],
   cheers: ['乾杯', 'Cheers', 'Anstoßen'],
+
+  // みんなでジャンプ・合奏
+  jumpAll: [(n) => `${n}羽でいっしょにジャンプ!`, (n) => `${n} penguins jumped together!`, (n) => `${n} Pinguine sind zusammen gehüpft!`],
+  jumpAllText: ['ツリーの雪が、ふわっと落ちました。', 'Snow came tumbling off the tree.', 'Da rieselt der Schnee vom Baum.'],
+  bandText: ['合奏が始まります。歩くと、ぬけられます。', 'You are playing together! Walk away to stop.', 'Ihr spielt zusammen! Geh weiter, um aufzuhören.'],
+  bandAsk: ['となりで楽器を鳴らしています', 'Someone next to you is playing', 'Neben dir macht jemand Musik'],
+  bandNow: [(s) => `合奏中: ${s}`, (s) => `Now playing: ${s}`, (s) => `Es spielt: ${s}`],
+  bandWith: [(i) => `${i}で合奏できます`, (i) => `Join in with: ${i}`, (i) => `Spiel mit: ${i}`],
+  bandJoin: ['合奏する', 'Join in', 'Mitspielen'],
 
   // 出店の入れかわり
   market: ['出店', 'Stalls', 'Stände'],
