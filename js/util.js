@@ -32,6 +32,31 @@ export function twoLines(text) {
   return [c.slice(0, Math.ceil(mid)).join(''), c.slice(Math.ceil(mid)).join('')];
 }
 
+// 体は全種共通のシルエット(背の高さ=1)。種類ごとの違いは模様・くちばし・目・飾り羽・横幅で出す。
+const PROFILE = [
+  [0.04, 0.17], [0.08, 0.25], [0.2, 0.325], [0.33, 0.342], [0.47, 0.315], [0.59, 0.265], [0.66, 0.25],
+  [0.76, 0.258], [0.86, 0.232], [0.94, 0.16], [0.98, 0.09], [1, 0],
+];
+export function bodyRadius(y) {
+  if (y <= PROFILE[0][0]) return PROFILE[0][1];
+  for (let i = 1; i < PROFILE.length; i++) {
+    const [y1, r1] = PROFILE[i];
+    if (y <= y1) {
+      const [y0, r0] = PROFILE[i - 1];
+      const t = (y - y0) / (y1 - y0);
+      if (i === PROFILE.length - 1) return r0 * Math.sqrt(1 - t * t);
+      const m0 = i > 1 ? (r1 - PROFILE[i - 2][1]) / (y1 - PROFILE[i - 2][0]) : (r1 - r0) / (y1 - y0);
+      const m1 = (PROFILE[i + 1][1] - r0) / (PROFILE[i + 1][0] - y0);
+      const h = y1 - y0;
+      return (2 * t ** 3 - 3 * t ** 2 + 1) * r0 + (t ** 3 - 2 * t ** 2 + t) * h * m0 + (-2 * t ** 3 + 3 * t ** 2) * r1 + (t ** 3 - t ** 2) * h * m1;
+    }
+  }
+  return 0;
+}
+
+// 横幅の個性は胴まわりだけにかける。頭の大きさと背の高さは全種そろう。
+export const wideness = (y, w) => 1 + (w - 1) * clamp((0.7 - y) / 0.2, 0, 1);
+
 // 形の短縮名
 export const G = {
   box: (w, h, d) => new THREE.BoxGeometry(w, h, d),

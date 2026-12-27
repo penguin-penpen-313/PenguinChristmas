@@ -2,7 +2,6 @@ import * as THREE from '../vendor/three.min.js';
 import { Batch, G, clamp, paint, seeded, starShape } from './util.js';
 import { SANTA } from './data.js';
 import { itemModel } from './items3d.js';
-import { SIZE } from './tree3d.js';
 import { walkable } from './world.js';
 
 // 時刻だけで決まる出来事。サーバーの時計を使うので、通信しなくても全員に同じことが同時に起きる。
@@ -40,9 +39,16 @@ export class Beacon {
 }
 
 // ---------- サンタのそり ----------
-const FLY = 13; // 空を横切る秒数
-const DROP = [5, 6.6, 8.2]; // プレゼントを落とす秒
-const FALL = 2.6; // 落ちてくる秒数
+// 遠くの空からおりてきて、店の屋根のすぐ上を1周し、また空へ帰る。どこにいても、1度は目の前を通る
+const COME = 3.2; // おりてくる秒数
+const LAP = 11; // 広場を1周する秒数
+const FLY = COME * 2 + LAP;
+const RING = 13.7; // 回る半径
+const LOW = 4.5; // 店の屋根をかすめる高さ
+const DROP = Array.from({ length: SANTA.gifts }, (_, i) => COME + LAP * (0.14 + i / SANTA.gifts)); // プレゼントを投げる秒
+const FALL = 2.4; // 落ちてくる秒数
+const from = new THREE.Vector3();
+const to = new THREE.Vector3();
 export class Santa {
   // onCome(): 飛んできた / onOpen(回, 何個目, 位置): 自分のペンギンがプレゼントに触れた
   constructor(scene, sparks) {
@@ -59,6 +65,7 @@ export class Santa {
     for (let i = 0; i < 2; i++) for (const s of [-1, 1]) put('rentier', 1.7, 2.5 + i * 1.5, 0.25, s * 0.5);
     const rein = new THREE.Line(new THREE.BufferGeometry().setFromPoints([[1.1, 1, 0], [2.4, 1.15, 0.5], [4.6, 1.2, 0.5], [2.4, 1.15, -0.5], [1.1, 1, 0]].map((p) => new THREE.Vector3(...p))), new THREE.LineBasicMaterial({ color: '#ffd978' }));
     this.g.add(rein);
+    this.g.rotation.order = 'YZX';
     this.g.visible = false;
     scene.add(this.g);
     this.gifts = Array.from({ length: SANTA.gifts }, (_, i) => {
@@ -70,20 +77,29 @@ export class Santa {
     this.opened = new Set();
     this.round = null;
   }
-  // 何回目かで、飛ぶ向きと落とす場所が決まる
+  // 何回目かで、回る向きと落とす場所が決まる
   #plan(n) {
     const rnd = seeded(n * 31 + 5);
-    const a = rnd() * Math.PI * 2;
-    this.dir = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a));
-    this.g.rotation.y = a;
-    const base = rnd() * Math.PI * 2;
+    this.dir = rnd() < 0.5 ? 1 : -1;
+    this.a0 = this.dir > 0 ? -1.6 + rnd() : 1.1 + rnd() * 0.6; // 教会の塔にぶつからない向きから来る
     this.spots = this.gifts.map((_, i) => {
-      const q = base + (i * Math.PI * 2) / SANTA.gifts + (rnd() - 0.5) * 1.2;
+      const q = this.#angle(DROP[i] + 0.5) + (rnd() - 0.5) * 0.5;
       const r = 5 + rnd() * 4.6;
       const [x, z] = walkable(Math.sin(q) * r, Math.cos(q) * r);
       return { x, z };
     });
     this.opened.clear();
+  }
+  #angle(t) {
+    return this.a0 + this.dir * (t - COME) * ((Math.PI * 2) / LAP);
+  }
+  // t 秒のときの、そりの場所
+  #path(t, out) {
+    const a = this.#angle(t);
+    const k = clamp(t < COME ? 1 - t / COME : (t - COME - LAP) / COME, 0, 1); // 遠くにいるほど1
+    const r = RING + 32 * k * k;
+    const gate = Math.exp(-((Math.atan2(Math.sin(a), Math.cos(a)) / 0.3) ** 2)); // 入口の門は、とびこえる
+    return out.set(Math.sin(a) * r, LOW + 20 * k ** 1.5 + gate * 2.6 + Math.sin(t * 2.4) * 0.2, Math.cos(a) * r);
   }
   // saved = { n, o } 前に開けたプレゼント(ページを読みなおしても、同じ物は開けられない)
   update(dt, now, me, saved) {
@@ -102,10 +118,9 @@ export class Santa {
       this.onCome?.();
     }
     if (this.g.visible) {
-      const k = (t / FLY) * 2 - 1;
-      this.g.position.copy(this.dir).multiplyScalar(k * 46);
-      this.g.position.y = Math.max(12.4, SIZE.h + 3) + k * k * 7 + Math.sin(t * 2.4) * 0.35;
-      this.g.rotation.z = k * 0.3 + Math.sin(t * 2.4) * 0.04;
+      this.#path(t, this.g.position);
+      to.subVectors(this.#path(t + 0.08, to), this.#path(t, from));
+      this.g.rotation.set(-this.dir * 0.22, Math.atan2(-to.z, to.x), Math.atan2(to.y, Math.hypot(to.x, to.z)));
       for (let i = 0; i < 2; i++) if (Math.random() < dt * 30) this.sparks.emit(this.g.position.x, this.g.position.y + 0.4, this.g.position.z, { n: 1, speed: 0.6, up: -0.2, spread: 1.2, life: 1.8, size: 0.28, gravity: 0.6 });
     }
     this.gifts.forEach((m, i) => {
@@ -115,12 +130,15 @@ export class Santa {
       const { x, z } = this.spots[i];
       const f = clamp(s / FALL, 0, 1);
       // 落ちてきて、2回はずんで止まる
-      const y = f < 0.7 ? 12 * (1 - (f / 0.7) ** 1.6) : Math.abs(Math.sin(((f - 0.7) / 0.3) * Math.PI * 2)) * 0.5 * (1 - (f - 0.7) / 0.3);
-      m.position.set(x, y + (f >= 1 ? Math.abs(Math.sin(s * 2.6)) * 0.07 : 0), z);
+      const q = f / 0.7;
+      const start = this.#path(DROP[i], from);
+      const y = q < 1 ? start.y * (1 - q * q) + Math.sin(q * Math.PI) * 1.1 : Math.abs(Math.sin(((f - 0.7) / 0.3) * Math.PI * 2)) * 0.5 * (1 - (f - 0.7) / 0.3);
+      const p = Math.min(1, q);
+      m.position.set(start.x + (x - start.x) * p, y + (f >= 1 ? Math.abs(Math.sin(s * 2.6)) * 0.07 : 0), start.z + (z - start.z) * p);
       m.rotation.y = s * 0.9;
       const end = clamp((SANTA.stay - t) / 2, 0, 1);
       m.scale.setScalar(m.userData.s * end);
-      if (Math.random() < dt * 9) this.sparks.emit(x, y + 0.4, z, { n: 1, speed: 0.3, up: 0.8, spread: 0.5, life: 1.2, size: 0.14, gravity: 0.1 });
+      if (Math.random() < dt * 9) this.sparks.emit(m.position.x, y + 0.4, m.position.z, { n: 1, speed: 0.3, up: 0.8, spread: 0.5, life: 1.2, size: 0.14, gravity: 0.1 });
       if (me && f >= 0.7 && Math.hypot(me.x - x, me.z - z) < 0.8) {
         this.opened.add(i);
         m.visible = false;

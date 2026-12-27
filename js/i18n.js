@@ -45,6 +45,15 @@ const TEXT = {
   resume: ['つづきから遊ぶ', 'Continue', 'Weiterspielen'],
   welcomeBack: [(n) => `おかえり、${n}`, (n) => `Welcome back, ${n}`, (n) => `Willkommen zurück, ${n}`],
   progress: [(sp, n, all, c) => `${sp}・グッズ ${n}/${all}・${c}L`, (sp, n, all, c) => `${sp} · Goods ${n}/${all} · ${c}L`, (sp, n, all, c) => `${sp} · Schätze ${n}/${all} · ${c}L`],
+  // 保存データの点検
+  saveBad: ['保存データに、合わないところがあります', "Your save data doesn't add up", 'Im Spielstand passt etwas nicht'],
+  saveParts: [{ name: 'なまえ', sp: 'ペンギンの種類', coins: 'コインの数', goods: 'グッズの数' }, { name: 'name', sp: 'penguin species', coins: 'number of coins', goods: 'number of goods' }, { name: 'Name', sp: 'Pinguinart', coins: 'Anzahl der Münzen', goods: 'Anzahl der Schätze' }],
+  saveBadText: [(l) => `正しくないもの: ${l.join('、')}。このままでは市場に入れません。`, (l) => `Not right: ${l.join(', ')}. You can't enter the market like this.`, (l) => `Nicht richtig: ${l.join(', ')}. So kommst du nicht auf den Markt.`],
+  saveFixText: ['「なおして続ける」をえらぶと、合わない分だけが取りのぞかれます。', '“Repair and continue” removes only the parts that don\'t match.', '„Reparieren und weiter“ entfernt nur, was nicht passt.'],
+  saveFix: ['なおして続ける', 'Repair and continue', 'Reparieren und weiter'],
+  saveLost: ['データがこわれていて、読みこめませんでした。', 'The data is damaged and could not be read.', 'Die Daten sind beschädigt und nicht lesbar.'],
+  holdMax: [(n) => `${n}個まで`, (n) => `Max. ${n}`, (n) => `Max. ${n}`],
+  holdMaxText: [(c) => `もう持てないので、かわりに ${c}L になりました。`, (c) => `You can't carry more, so you got ${c}L instead.`, (c) => `Mehr geht nicht, dafür gibt es ${c}L.`],
   restart: ['はじめから', 'Start over', 'Neu anfangen'],
   restartAsk: ['はじめからにしますか?', 'Start over?', 'Neu anfangen?'],
   restartText: [(n, k, c) => `${n}のグッズ ${k}個と ${c}L は消えて、もどせません。`, (n, k, c) => `${n} will lose ${s1(k, 'item', 'items')} and ${c}L. This can't be undone.`, (n, k, c) => `${n} verliert ${s1(k, 'Schatz', 'Schätze')} und ${c}L. Das lässt sich nicht rückgängig machen.`],
@@ -83,14 +92,15 @@ const TEXT = {
   // グッズを使ったしぐさ
   liftUp: ['かかげる', 'Hold up', 'Hochhalten'],
   toyVerbs: [
-    { blow: '吹く', call: 'もしもし', ring: '鳴らす', shake: '振る', turn: 'まわす', smoke: '煙を出す', crack: '割る', dance: 'おどらせる', music: '弾く', drum: 'たたく', play: '遊ぶ', swing: '振りおろす', hug: 'だっこ', run: '走らせる', ride: '乗る', fly: '飛ばす' },
-    { blow: 'Blow', call: 'Hello?', ring: 'Ring', shake: 'Shake', turn: 'Spin', smoke: 'Smoke', crack: 'Crack', dance: 'Dance', music: 'Play', drum: 'Drum', play: 'Play', swing: 'Swing', hug: 'Hug', run: 'Drive', ride: 'Ride', fly: 'Fly' },
-    { blow: 'Pusten', call: 'Hallo?', ring: 'Läuten', shake: 'Schütteln', turn: 'Drehen', smoke: 'Räuchern', crack: 'Knacken', dance: 'Tanzen', music: 'Spielen', drum: 'Trommeln', play: 'Spielen', swing: 'Schwingen', hug: 'Kuscheln', run: 'Fahren', ride: 'Reiten', fly: 'Fliegen' },
+    { blow: '吹く', call: 'もしもし', ring: '鳴らす', shake: '振る', turn: 'まわす', smoke: '煙を出す', crack: '割る', dance: 'おどらせる', music: '弾く', drum: 'たたく', play: '遊ぶ', swing: '振りおろす', hug: 'だっこ', run: '走らせる', ride: '乗る', fly: '飛ばす', open: '開ける', slide: 'すべらせる', shovel: '雪をかく' },
+    { blow: 'Blow', call: 'Hello?', ring: 'Ring', shake: 'Shake', turn: 'Spin', smoke: 'Smoke', crack: 'Crack', dance: 'Dance', music: 'Play', drum: 'Drum', play: 'Play', swing: 'Swing', hug: 'Hug', run: 'Drive', ride: 'Ride', fly: 'Fly', open: 'Open', slide: 'Slide', shovel: 'Shovel' },
+    { blow: 'Pusten', call: 'Hallo?', ring: 'Läuten', shake: 'Schütteln', turn: 'Drehen', smoke: 'Räuchern', crack: 'Knacken', dance: 'Tanzen', music: 'Spielen', drum: 'Trommeln', play: 'Spielen', swing: 'Schwingen', hug: 'Kuscheln', run: 'Fahren', ride: 'Reiten', fly: 'Fliegen', open: 'Öffnen', slide: 'Gleiten', shovel: 'Schippen' },
   ],
   toy: ['あそぶ', 'Toy', 'Spielzeug'],
   toyNeed: ['おもちゃを手に持つと、吹いたり鳴らしたりして遊べます。', 'Hold a toy in your hand to blow it, ring it or play with it.', 'Nimm ein Spielzeug in die Hand, dann kannst du damit spielen.'],
   liftNeed: ['雑貨を手に持つと、両手でかかげて見せられます。', 'Hold something in your hand, then you can lift it up for everyone to see.', 'Nimm etwas in die Hand, dann kannst du es für alle hochhalten.'],
-  goodsToy: ['おもちゃ(遊べて、ツリーにも飾れる)', 'Toys (play with them or hang them up)', 'Spielzeug (zum Spielen und Schmücken)'],
+  goodsWear: ['着るもの(全身コーデできて、ツリーにも飾れる)', 'Things to wear (or hang on the tree)', 'Zum Anziehen (oder Schmücken)'],
+  goodsToy: ['おもちゃ・楽器(遊べて、ツリーにも飾れる)', 'Toys and instruments (play with them or hang them up)', 'Spielzeug und Instrumente (zum Spielen und Schmücken)'],
 
   // おしゃべり
   chat: ['おしゃべり', 'Chat', 'Chat'],
@@ -125,14 +135,23 @@ const TEXT = {
   close: ['とじる', 'Close', 'Schließen'],
 
   // 乾杯
-  cheersAsk: ['となりで飲みものを手に取りました', 'Someone next to you picked up a drink', 'Neben dir hat jemand ein Getränk genommen'],
-  cheersWith: [(d) => `${d}で乾杯できます`, (d) => `Raise yours: ${d}`, (d) => `Stoß mit an: ${d}`],
   cheers: ['乾杯', 'Cheers', 'Anstoßen'],
+  cheersDone: [(d, n) => `${d}で乾杯しました(のこり${n})`, (d, n) => `Cheers! ${d} (${n} left)`, (d, n) => `Prost! ${d} (noch ${n})`],
+
+  // 来た人の知らせと、教会の鐘
+  arrived: [(n) => `${n} が来ました!`, (n) => `${n} is here!`, (n) => `${n} ist da!`],
+  arrivedText: ['教会の鐘が、1回鳴りました。', 'The church bell rings once.', 'Die Kirchenglocke läutet einmal.'],
+  someone: ['だれか', 'Someone', 'Jemand'],
+  hourBell: [(h) => `${h}になりました`, (h) => `It's ${h}`, (h) => `Es ist ${h}`],
+  hourBellText: ['教会の鐘が、時を知らせています。', 'The church bell is ringing the hour.', 'Die Kirchenglocke schlägt die Stunde.'],
 
   // みんなでジャンプ・合奏
   jumpAll: [(n) => `${n}羽でいっしょにジャンプ!`, (n) => `${n} penguins jumped together!`, (n) => `${n} Pinguine sind zusammen gehüpft!`],
   jumpAllText: ['ツリーの雪が、ふわっと落ちました。', 'Snow came tumbling off the tree.', 'Da rieselt der Schnee vom Baum.'],
-  bandText: ['合奏が始まります。歩くと、ぬけられます。', 'You are playing together! Walk away to stop.', 'Ihr spielt zusammen! Geh weiter, um aufzuhören.'],
+  // 合奏のパート
+  roles: [{ drum: 'ドラム', bass: 'ベース', melody: 'メロディ', chorus: 'コーラス' }, { drum: 'drums', bass: 'bass', melody: 'melody', chorus: 'harmony' }, { drum: 'Rhythmus', bass: 'Bass', melody: 'Melodie', chorus: 'Begleitung' }],
+  bandText: [(r) => `あなたのパートは「${r}」。楽器がふえるほど、曲がそろいます。歩くと、ぬけられます。`, (r) => `Your part: ${r}. The more instruments join in, the fuller it sounds. Walk away to stop.`, (r) => `Dein Part: ${r}. Je mehr Instrumente, desto voller klingt es. Geh weiter, um aufzuhören.`],
+  bandRole: [(r) => `あなたのパートが「${r}」になりました`, (r) => `Your part is now: ${r}`, (r) => `Dein Part ist jetzt: ${r}`],
   bandAsk: ['となりで楽器を鳴らしています', 'Someone next to you is playing', 'Neben dir macht jemand Musik'],
   bandNow: [(s) => `合奏中: ${s}`, (s) => `Now playing: ${s}`, (s) => `Es spielt: ${s}`],
   bandWith: [(i) => `${i}で合奏できます`, (i) => `Join in with: ${i}`, (i) => `Spiel mit: ${i}`],
@@ -158,9 +177,26 @@ const TEXT = {
   moodNow: ['いまの雰囲気', 'Mood', 'Stimmung'],
   moodTo: [(m) => `ツリーが「${m}」に染まっていきます`, (m) => `The tree is turning to: ${m}`, (m) => `Der Baum wechselt zu: ${m}`],
 
+  // 天気
+  snowStart: ['雪が降りはじめました', "It's starting to snow", 'Es fängt an zu schneien'],
+  snowStartText: ['雪の日だけのそり屋が、門の近くに来ました。みんなで雪だるまも作れます。', 'The Snow-Day Sleigh has stopped by the gate, and you can all build a snowman together.', 'Der Schneeschlitten steht am Tor, und ihr könnt zusammen einen Schneemann bauen.'],
+  snowNow: ['今日は雪の日です', "It's a snow day", 'Heute ist Schneetag'],
+  cartUntil: ['雪がやむと、そり屋は帰ります。', 'The sleigh leaves when the snow stops.', 'Wenn es aufhört zu schneien, fährt der Schlitten weiter.'],
+  cartGone: ['雪がやんで、そり屋が帰りました', 'The snow has stopped and the sleigh has left', 'Es schneit nicht mehr, der Schlitten ist weg'],
+  cartGoneText: ['つぎの雪の日に、また来ます。', 'It will be back on the next snow day.', 'Am nächsten Schneetag kommt er wieder.'],
+  snowman: ['みんなの雪だるま', 'Our snowman', 'Unser Schneemann'],
+  addSnow: [(n, all) => `雪をのせる ${n}/${all}`, (n, all) => `Add snow ${n}/${all}`, (n, all) => `Schnee drauf ${n}/${all}`],
+  addSnowFail: ['雪がのせられませんでした', "Couldn't add the snow", 'Der Schnee hat nicht gehalten'],
+  manDone: ['雪だるまができました!', 'The snowman is finished!', 'Der Schneemann ist fertig!'],
+  manDoneText: ['雪がとけるまで、広場にいます。', 'It will stay until the snow melts.', 'Er bleibt, bis der Schnee taut.'],
+  manThanks: ['雪だるまを手伝ったお礼です', 'A thank-you for helping with the snowman', 'Ein Dankeschön fürs Mitbauen'],
+  manAt: ['雪の日に、みんなで雪だるまを完成させた記念', 'A keepsake for finishing the snowman together on a snow day', 'Ein Andenken, wenn ihr am Schneetag zusammen den Schneemann fertig baut'],
+  snowEnd: ['雪がやみました', 'The snow has stopped', 'Es hat aufgehört zu schneien'],
+  snowEndText: ['つもった雪は、少しずつとけていきます。', 'What has settled will slowly melt away.', 'Der liegende Schnee taut langsam weg.'],
+
   // サンタとにぎわいの店
   santaCome: ['サンタのそりだ!', "It's Santa's sleigh!", 'Da ist der Weihnachtsmann!'],
-  santaText: ['広場に落ちたプレゼントを拾いにいこう。', 'Go and pick up the presents he drops on the square.', 'Sammle die Geschenke ein, die er auf den Platz fallen lässt.'],
+  santaText: ['屋根の上を1周します。落としたプレゼントを拾いにいこう。', "He's flying a lap over the rooftops. Go and pick up the presents he drops.", 'Er dreht eine Runde über den Dächern. Sammle die Geschenke ein, die er fallen lässt.'],
   santaCoins: [(n) => `プレゼントの中に ${n}L!`, (n) => `There was ${n}L in the present!`, (n) => `Im Geschenk waren ${n}L!`],
   santaAt: ['サンタのプレゼントに入っていることがある', "Sometimes inside Santa's presents", 'Manchmal in den Geschenken vom Weihnachtsmann'],
   festAt: [(m) => `ツリーが${m}mをこえているときに飾りつけた記念`, (m) => `A keepsake for decorating a tree over ${m} m tall`, (m) => `Ein Andenken, wenn du einen über ${m} m hohen Baum schmückst`],
@@ -171,6 +207,12 @@ const TEXT = {
   luckyHalfNow: ['にぎわい中につき、いまだけ半額!', 'Half price while the crowd is here!', 'Gerade beliebt: alles zum halben Preis!'],
   luckyTwiceNow: ['にぎわい中につき、もらえるコインが2倍!', 'Double coins while the crowd is here!', 'Gerade beliebt: doppelte Münzen!'],
 
+  // たくさん集めた記念
+  honorTitle: [(n) => `${n}種類 達成!`, (n) => `${n} kinds collected!`, (n) => `${n} Schätze gesammelt!`],
+  honorText: [(who, n) => `${who}は、グッズを${n}種類集めました。市場から、記念の品をおくります。`, (who, n) => `${who} has collected ${n} different goods. The market would like to give you a keepsake.`, (who, n) => `${who} hat ${n} verschiedene Schätze gesammelt. Der Markt schenkt dir ein Andenken.`],
+  honorTake: ['受け取る', 'Accept it', 'Annehmen'],
+  honorAt: [(n) => `グッズを${n}種類集めた記念。売ったり、交換に出したりはできません`, (n) => `A keepsake for collecting ${n} kinds of goods. It can't be sold or traded`, (n) => `Ein Andenken für ${n} gesammelte Schätze. Nicht verkäuflich, nicht tauschbar`],
+
   // グッズ
   gotIt: [(n) => `${n}を手に入れた!`, (n) => `You got it: ${n}!`, (n) => `Bekommen: ${n}!`],
   firstTime: [(n, all) => `はじめて! グッズ ${n}/${all}`, (n, all) => `New! Goods ${n}/${all}`, (n, all) => `Neu! Schätze ${n}/${all}`],
@@ -180,6 +222,10 @@ const TEXT = {
   unhold: ['しまう', 'Put away', 'Einpacken'],
   wear: ['かぶる', 'Put on', 'Aufsetzen'],
   wearNeck: ['首につける', 'Put on', 'Umhängen'],
+  wearEyes: ['かける', 'Put on', 'Aufsetzen'],
+  wearBody: ['着る', 'Put on', 'Anziehen'],
+  wearLegs: ['はく', 'Put on', 'Anziehen'],
+  undress: ['ぬぐ', 'Take off', 'Ausziehen'],
   takeOff: ['はずす', 'Take off', 'Ablegen'],
   completeText: [(n) => `${n}は、市場のグッズをすべて集めました。掲示板の名前に金の星がつきます。`, (n) => `${n} has collected everything at the market. A gold star now shines by your name on the board.`, (n) => `${n} hat alle Schätze des Marktes gesammelt. Auf der Tafel bekommst du einen goldenen Stern.`],
   fireworks: ['花火を見る', 'Watch the fireworks', 'Feuerwerk ansehen'],
@@ -289,6 +335,7 @@ const TEXT = {
   gnomeStatus: [(s) => `のこり ${s}秒`, (s) => `${s}s left`, (s) => `Noch ${s}s`],
   gnomeSanta: [(n) => `サンタさん! -${n}L`, (n) => `Santa! -${n}L`, (n) => `Autsch! -${n}L`],
   gnomeBucket: ['カーン! もう1回', 'Clang! Again!', 'Klong! Nochmal!'],
+  gnomeLeft: [(n) => `あと${n}`, (n) => `${n} to go`, (n) => `Noch ${n}`],
   gnomeBoss: ['親分だ! 連打!', "It's the boss! Keep hitting!", 'Der Oberwichtel! Klopf, klopf!'],
 
   // 運だめし(扉・リボン・輪)
@@ -314,6 +361,7 @@ const TEXT = {
   boardTitle: ['いま市場にいるペンギン', 'Penguins at the market', 'Pinguine auf dem Markt'],
   boardSub: [(n) => `あつめたグッズ(ぜんぶで${n}種類)`, (n) => `Goods collected (out of ${n})`, (n) => `Gesammelte Schätze (von ${n})`],
   treeTip: ['飾りをタップするか、矢印でメッセージをめくる', 'Tap an ornament, or use the arrows to read messages', 'Tippe auf ein Schmuckstück oder blättere mit den Pfeilen'],
+  treeTipOne: ['飾りをタップすると、近くで見られます', 'Tap an ornament for a closer look', 'Tippe auf ein Schmuckstück, um es näher zu sehen'],
   treeEmpty: ['まだ飾りがありません。最初の1つをどうぞ。', 'Nothing here yet. Hang the first ornament!', 'Noch ist der Baum leer. Häng das erste Stück auf!'],
   prev: ['前の飾り', 'Previous ornament', 'Voriges Schmuckstück'],
   next: ['次の飾り', 'Next ornament', 'Nächstes Schmuckstück'],

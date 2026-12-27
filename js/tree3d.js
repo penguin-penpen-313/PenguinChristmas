@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.min.js';
 import { Batch, G, clamp, dotMaterial, ease, seeded, starShape } from './util.js';
 import { TREE, treeHeight } from './data.js';
+import { outdoor, snowy } from './weather.js';
 
 // まんなかのツリー。飾りの数で高さが変わり、時刻で雰囲気(mood.js)が変わる。
 // 形は高さ UNIT メートルの見本として作り、いまの大きさ SIZE に合わせてのばしちぢみさせる。
@@ -33,7 +34,7 @@ function leaves() {
     const n = Math.max(6, Math.round(r * 15));
     for (let i = 0; i < n; i++) list.push([(i / n) * Math.PI * 2 + rnd() * 0.3 + y * 2, y + rnd() * 0.16, r]);
   }
-  const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+  const mat = snowy(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), { leaf: true });
   const cone = new THREE.ConeGeometry(0.3, 1, 6, 1, true).translate(0, -0.5, 0).rotateX(Math.PI);
   const mesh = new THREE.InstancedMesh(cone, mat, list.length);
   const o = new THREE.Object3D();
@@ -73,7 +74,7 @@ function foot() {
     b.add(G.box(s * 1.04, s * 1.04, 0.07), '#fff0c8', x, s / 2, z, { r: [0, a, 0] });
     b.add(G.sph(0.07, 6, 5), '#fff0c8', x, s + 0.04, z, { s: [1.6, 0.8, 1] });
   }
-  return b.mesh();
+  return b.mesh(outdoor);
 }
 export function dots(list, mat) {
   const g = new THREE.BufferGeometry();
@@ -97,7 +98,7 @@ export class Tree {
 
     this.crown = new THREE.Group();
     this.leaves = leaves();
-    this.core = new THREE.Mesh(new THREE.ConeGeometry(1.5, UNIT - 1, 12).translate(0, UNIT / 2 + 0.3, 0), new THREE.MeshLambertMaterial({ color: '#1f5f40' }));
+    this.core = new THREE.Mesh(new THREE.ConeGeometry(1.5, UNIT - 1, 12).translate(0, UNIT / 2 + 0.3, 0), snowy(new THREE.MeshLambertMaterial({ color: '#1f5f40' }), { leaf: true }));
     this.coreC = this.core.material.color.clone();
     this.crown.add(this.leaves, this.core, new Batch().add(G.cyl(0.32, 0.42, 1.6, 10), '#4a2e18', 0, 0.8, 0).mesh());
     this.foot = foot();

@@ -1,5 +1,6 @@
 import * as THREE from '../vendor/three.min.js';
-import { Batch, G, clamp, paint, starShape } from './util.js';
+import { Batch, G, clamp, starShape } from './util.js';
+import { roofs } from './weather.js';
 import { STALL, prizesOf } from './data.js';
 import { lang, nameOf } from './i18n.js';
 import { itemGeometry } from './items3d.js';
@@ -199,7 +200,7 @@ function stallGeometry(s, stock) {
 }
 
 // ---------- 看板 ----------
-// 1枚の絵に12こま。0〜9は出店、10は入口の門
+// 1枚の絵に12こま。0〜9は出店、10は入口の門、11は雪の日のそり屋
 export class Signs {
   constructor() {
     this.cv = document.createElement('canvas');
@@ -263,6 +264,7 @@ export class Stalls {
   constructor(scene, sparks, signs) {
     Object.assign(this, { scene, sparks, signs });
     this.ready = new Map(); // 前もって作っておいた店
+    this.guest = null; // 雪の日のそり屋の店員さん(snowday.js)
     this.rows = Array.from({ length: 10 }, (_, i) => {
       const p = at(i + FIRST, R_STALL);
       const g = new THREE.Group();
@@ -312,7 +314,7 @@ export class Stalls {
     r.next = null;
     if (r.mesh) r.g.remove(r.mesh);
     r.key = this.#geometry(id, stock);
-    r.mesh = new THREE.Mesh(this.ready.get(r.key), paint);
+    r.mesh = new THREE.Mesh(this.ready.get(r.key), roofs);
     r.g.add(r.mesh);
     r.stall = r.spot.stall = s;
     this.signs.set(r.i, s);
@@ -339,7 +341,7 @@ export class Stalls {
   // (x, z) から reach メートルより近い、いちばん近くの店員さん。戻り値は { d:距離, keeper } か null
   keeperNear(x, z, reach) {
     let best = null;
-    for (const { keeper } of this.rows) {
+    for (const { keeper } of [...this.rows, { keeper: this.guest?.() }]) {
       const d = keeper ? Math.hypot(keeper.x - x, keeper.z - z) : Infinity;
       if (d < (best?.d ?? reach)) best = { d, keeper };
     }
@@ -359,6 +361,8 @@ export class Stalls {
       if (r.t) this.#swap(r, dt);
       if (r.keeper) this.#keep(r.keeper, dt, focus);
     }
+    const g = this.guest?.();
+    if (g) this.#keep(g, dt, focus);
   }
   #swap(r, dt) {
     const was = r.t;
@@ -391,7 +395,7 @@ export class Stalls {
   #keep(k, dt, focus) {
     const dx = focus.x - k.x;
     const dz = focus.z - k.z;
-    const base = Math.atan2(-k.x, -k.z);
+    const base = k.base ?? Math.atan2(-k.x, -k.z);
     const close = Math.hypot(dx, dz) < 5;
     const want = close ? Math.atan2(dx, dz) : base;
     if (k.reply && (k.reply.wait -= dt) < 0) {

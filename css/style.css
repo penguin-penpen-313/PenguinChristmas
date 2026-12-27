@@ -50,8 +50,10 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, label:focus-w
 
 /* タイトル */
 .title { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; align-items: center; pointer-events: none;
-  padding: calc(var(--sat) + clamp(20px, 6vh, 64px)) 20px calc(var(--sab) + 22px); background: linear-gradient(#0d1536cc, #0d153600 34%, #0d153600 55%, #0d1536b0); }
+  padding: calc(var(--sat) + clamp(20px, 6vh, 64px)) 20px calc(var(--sab) + 40px); background: linear-gradient(#0d1536cc, #0d153600 34%, #0d153600 55%, #0d1536b0); }
 .title > * { pointer-events: auto; }
+.credit { position: absolute; right: calc(var(--sar) + 14px); bottom: calc(var(--sab) + 9px); color: #fff; font-size: 13px; line-height: 1.5; text-align: right; text-shadow: 0 1px 4px #0d1536, 0 0 8px #0d1536; }
+.credit b { margin-right: 10px; color: var(--gold); font-variant-numeric: tabular-nums; }
 .logo { text-align: center; color: #fff; text-shadow: 0 2px 18px #0d1536; }
 .logo h1 { font-size: clamp(32px, 9.4vw, 60px); }
 .logo h1 span { display: inline-block; }
@@ -120,7 +122,9 @@ textarea { font-family: 'Klee One', 'Zen Maru Gothic', sans-serif; resize: none;
 .goods { display: grid; }
 .good { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
 .good:first-child { border-top: 0; }
-.good img { width: 72px; height: 72px; }
+.pic { position: relative; }
+.good img { width: 72px; height: 72px; display: block; }
+.pic i { position: absolute; right: -4px; bottom: -3px; padding: 0 7px; border-radius: 9px; background: var(--fir); color: #fff; font-style: normal; font-size: 13px; font-weight: 700; line-height: 1.5; font-variant-numeric: tabular-nums; }
 .good b { display: block; line-height: 1.35; overflow-wrap: anywhere; hyphens: auto; }
 .good span { display: block; font-size: 13px; color: var(--mute); line-height: 1.45; }
 .busy { justify-self: start; font-weight: 700; font-size: 15px; background: var(--gold); border-radius: 10px; padding: 3px 12px; }
@@ -137,6 +141,7 @@ textarea { font-family: 'Klee One', 'Zen Maru Gothic', sans-serif; resize: none;
 .table b { display: block; font-size: 20px; color: var(--ink); line-height: 1.3; }
 .big { text-align: center; font: 700 44px/1.2 'Kaisei Decol', serif; color: var(--wine); font-variant-numeric: tabular-nums; }
 .center { text-align: center; }
+.keepsake { display: block; width: 150px; height: 150px; margin: 0 auto; filter: drop-shadow(0 0 16px rgba(242, 187, 63, .65)); }
 
 /* アドベントカレンダーくじ */
 .doors { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; background: var(--fir-deep); padding: 10px; border-radius: 14px; }
@@ -251,13 +256,19 @@ legend { font-weight: 700; font-size: 14px; padding: 0 0 6px; }
 
 /* お知らせ */
 .toasts { position: absolute; top: calc(var(--sat) + 192px); left: 0; right: 0; display: grid; justify-items: center; gap: 8px; pointer-events: none !important; padding: 0 16px; }
-.starshow .message, .starshow .modebar { visibility: hidden; }
-.starshow .toasts { top: auto; bottom: calc(var(--sab, 0px) + 200px); }
+.starshow .message, .starshow .goal { visibility: hidden; }
+.starshow .toasts { top: auto; bottom: calc(var(--sab) + 88px); }
+.starshow .modebar { animation: rise .4s ease-out; }
 .toast { display: flex; align-items: center; gap: 12px; max-width: 440px; background: var(--snow); border-radius: 16px; padding: 8px 18px; box-shadow: 0 8px 26px #060a1f80; animation: drop .25s ease-out; pointer-events: auto; }
 .toast .btn { flex: none; white-space: nowrap; }
 .toast img { width: 60px; height: 60px; flex: none; }
 .toast b { display: block; line-height: 1.35; }
 .toast span { text-wrap: balance; font-size: 14px; color: var(--mute); display: block; line-height: 1.45; }
+/* 絵とボタンの両方があると、せまい画面では文が細くなる。ボタンを下の段へ */
+@media (max-width: 480px) {
+  .toast:has(img):has(.btn) { flex-wrap: wrap; justify-content: flex-end; }
+  .toast:has(img):has(.btn) > div { flex: 1 1 calc(100% - 80px); }
+}
 @keyframes drop { from { transform: translateY(-16px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01s !important; } }
 
@@ -272,7 +283,8 @@ legend { font-weight: 700; font-size: 14px; padding: 0 0 6px; }
   .doors { grid-template-columns: repeat(12, minmax(0, 1fr)); }
   .door { font-size: 17px; }
   .toasts { top: 10px; }
-  .starshow .toasts { bottom: 14px; }
+  .starshow .toasts { bottom: calc(var(--sab) + 76px); }
+  .credit { font-size: 13px; }
   .langs { margin-top: 8px; }
   .modebar:has(.treebar) { width: min(680px, calc(100% - 28px)); }
   .treebar { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 16px; }
@@ -294,6 +306,8 @@ legend { font-weight: 700; font-size: 14px; padding: 0 0 6px; }
 .emotes .dim span { font-weight: 500; color: var(--mute); }
 .emotes kbd { font: inherit; font-weight: 500; color: var(--mute); }
 .swapbtn { position: absolute; right: calc(var(--sar) + 90px); bottom: calc(var(--sab) + 108px); min-height: 58px; max-width: 46vw; line-height: 1.3; padding: 6px 18px; }
+.cheersbtn { right: calc(var(--sar) + 20px); bottom: calc(var(--sab) + 178px); }
+.cheersbtn kbd { background: #ffffff33 !important; }
 .swapbtn small { display: block; font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .swapbtn kbd { font: inherit; font-size: 13px; background: #e6eef0; border-radius: 6px; padding: 1px 7px; margin-left: 8px; }
 @media (pointer: coarse) { .emotes kbd, .swapbtn kbd, .pill kbd { display: none; } }

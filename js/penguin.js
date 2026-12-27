@@ -1,34 +1,13 @@
 import * as THREE from '../vendor/three.min.js';
-import { G, angleDiff, clamp, ease, twoLines } from './util.js';
-import { ITEM } from './data.js';
-import { itemModel, wearModel } from './items3d.js';
+import { G, angleDiff, bodyRadius, clamp, ease, paint, twoLines, wideness } from './util.js';
+import { ITEM, SLOT } from './data.js';
+import { itemModel, outfit, shoeGeometry } from './items3d.js';
 import { POSES, TOYS, toyModel, toyScale } from './toys.js';
 
-// 体は全種共通のシルエット(背の高さ=1)。種類ごとの違いは模様・くちばし・目・飾り羽・横幅で出す。
-const PROFILE = [
-  [0.04, 0.17], [0.08, 0.25], [0.2, 0.325], [0.33, 0.342], [0.47, 0.315], [0.59, 0.265], [0.66, 0.25],
-  [0.76, 0.258], [0.86, 0.232], [0.94, 0.16], [0.98, 0.09], [1, 0],
-];
+// 体の形(高さごとの半径)は util.js の bodyRadius
 const Y0 = 0.04;
 const TEX = 512;
 const STRIP = 32; // テクスチャの下端は単色パーツ用の色見本
-
-export function bodyRadius(y) {
-  if (y <= PROFILE[0][0]) return PROFILE[0][1];
-  for (let i = 1; i < PROFILE.length; i++) {
-    const [y1, r1] = PROFILE[i];
-    if (y <= y1) {
-      const [y0, r0] = PROFILE[i - 1];
-      const t = (y - y0) / (y1 - y0);
-      if (i === PROFILE.length - 1) return r0 * Math.sqrt(1 - t * t);
-      const m0 = i > 1 ? (r1 - PROFILE[i - 2][1]) / (y1 - PROFILE[i - 2][0]) : (r1 - r0) / (y1 - y0);
-      const m1 = (PROFILE[i + 1][1] - r0) / (PROFILE[i + 1][0] - y0);
-      const h = y1 - y0;
-      return (2 * t ** 3 - 3 * t ** 2 + 1) * r0 + (t ** 3 - 2 * t ** 2 + t) * h * m0 + (-2 * t ** 3 + 3 * t ** 2) * r1 + (t ** 3 - t ** 2) * h * m1;
-    }
-  }
-  return 0;
-}
 
 // phi: 0が正面、±πが背中。y: 高さ。
 const px = (phi) => (phi / (Math.PI * 2) + 0.5) * TEX;
@@ -305,11 +284,9 @@ function bodyGeometry(sp) {
   const lathe = new THREE.LatheGeometry(pts, 28, Math.PI, Math.PI * 2);
   const uv = lathe.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setY(i, STRIP / TEX + uv.getY(i) * (1 - STRIP / TEX));
-  // 横幅の個性は胴まわりだけにかける。頭の大きさと背の高さは全種そろう。
-  const wide = (y) => 1 + (sp.w - 1) * clamp((0.7 - y) / 0.2, 0, 1);
   const pos = lathe.attributes.position;
   for (let i = 0; i < pos.count; i++) {
-    const k = wide(pos.getY(i));
+    const k = wideness(pos.getY(i), sp.w);
     pos.setX(i, pos.getX(i) * k);
     pos.setZ(i, pos.getZ(i) * k);
   }
@@ -420,7 +397,10 @@ function nameTag(text, mine) {
   return s;
 }
 
-const DUR = { joy: 2.4, eat: 3.0, drink: 3.0, cheers: 3.8, wave: 2.4, bow: 2.2, clap: 2.4, dance: 4.2, lift: 5.6, toy: 3.6, jump: 0.74 };
+const DUR = { __proto__: null, joy: 2.4, eat: 3.0, drink: 3.0, cheers: 3.8, wave: 2.4, bow: 2.2, clap: 2.4, dance: 4.2, lift: 5.6, toy: 3.6, jump: 0.74, roll: 1.7 };
+const rollBall = new THREE.SphereGeometry(1, 14, 10); // 雪だるまにのせる雪玉
+const rollMat = new THREE.MeshLambertMaterial({ color: '#f1f6ff', emissive: '#3b4669' });
+export const ROLL_AT = 1.05; // 雪玉がとどく秒数
 const JUMP = [0.1, 0.54, 0.52]; // しゃがむ秒数、足がつく秒数、高さ(メートル)
 export const EMOTES = ['wave', 'bow', 'clap', 'dance']; // 表示名は i18n.js の emotes
 
@@ -461,7 +441,8 @@ export class Penguin {
     this.eyeA = this.eyeK = 0;
     this.act = null;
     this.eq = {};
-    this.worn = {};
+    this.worn = []; // 着ている物の形
+    this.tall = 0; // ぼうしの高さ
     if (name) this.setName(name, mine);
   }
   setName(name, mine) {
@@ -479,19 +460,39 @@ export class Penguin {
     this.heading = heading;
     this.root.rotation.y = heading;
   }
-  // eq = { h:頭, n:首, d:手 } それぞれグッズid
+  // eq = { h:頭, g:めがね, n:首, b:上着, p:ズボン, f:くつ, d:手 } それぞれグッズid
   setEquip(eq = {}) {
-    for (const [k, parent] of [['h', this.tilt], ['n', this.tilt], ['d', this.hand]]) {
-      const id = ITEM[eq[k]] ? eq[k] : undefined;
-      if (this.eq[k] === id) continue;
-      if (this.worn[k]) parent.remove(this.worn[k]);
-      this.worn[k] = undefined;
-      if (id) {
-        this.worn[k] = k === 'd' ? itemModel(id, 0.36) : wearModel(id);
-        parent.add(this.worn[k]);
-      }
-      this.eq[k] = id;
+    const old = this.eq;
+    const now = {};
+    for (const k of ['h', 'g', 'n', 'b', 'p', 'f', 'd']) if (SLOT[ITEM[eq[k]]?.use] === k) now[k] = eq[k];
+    this.eq = now;
+    if (now.d !== old.d) {
+      this.hand.clear();
+      if (now.d) this.hand.add(itemModel(now.d, 0.36));
     }
+    if (now.f !== old.f && this.footL) {
+      const s = skin(this.species);
+      for (const m of [this.footL, this.footR]) {
+        m.geometry = now.f ? shoeGeometry(now.f) : s.foot;
+        m.material = now.f ? paint : s.mat;
+      }
+    }
+    if (['h', 'g', 'n', 'b', 'p'].every((k) => now[k] === old[k])) return;
+    this.#undress();
+    const { body, arms, top } = outfit(now, SPECIES[this.species].w);
+    this.tall = top - 1;
+    for (const [m, on] of [[body, this.body], [arms?.[0], this.fl], [arms?.[1], this.fr]]) {
+      if (!m) continue;
+      on.add(m);
+      this.worn.push(m);
+    }
+  }
+  #undress() {
+    for (const m of this.worn) {
+      m.removeFromParent();
+      m.geometry.dispose();
+    }
+    this.worn = [];
   }
   // もともと向いていた方角。グッズを手に入れたときは少しのあいだ画面のほうを向き、終わるとここへ戻る
   get facing() {
@@ -506,7 +507,10 @@ export class Penguin {
     this.act = { kind, face, toy, t: 0, bites: 0, beat: -1, dur: toy?.dur || DUR[kind] };
     if (kind === 'joy' && Number.isFinite(face)) this.act.home = home;
     else this.home = undefined;
-    if (toy || ITEM[itemId]) {
+    if (kind === 'roll') {
+      this.act.model = new THREE.Mesh(rollBall, rollMat);
+      this.tilt.add(this.act.model);
+    } else if (toy || ITEM[itemId]) {
       this.act.model = toy ? toyModel(itemId) : itemModel(itemId, { joy: 0.42, lift: 0.5 }[kind] || 0.3);
       (toy?.ground ? this.root : this.tilt).add(this.act.model);
     }
@@ -617,6 +621,21 @@ export class Penguin {
         this.tilt.rotation.y += pose.ry;
         this.tilt.rotation.z += pose.rz;
         up = pose.up;
+      } else if (a.kind === 'roll') {
+        // 足もとの雪をころころ丸めて、ぽいっとのせる
+        const k = clamp(a.t / 0.72, 0, 1);
+        const q = clamp((a.t - 0.72) / (ROLL_AT - 0.72), 0, 1);
+        const r = 0.05 + 0.12 * k;
+        const down = clamp(a.t / 0.2, 0, 1) * (1 - q);
+        this.tilt.rotation.x = 0.34 * down - 0.1 * Math.sin(q * Math.PI);
+        swing = (0.75 + Math.sin(a.t * 19) * 0.32) * down + 1.9 * Math.sin(q * Math.PI * 0.6) * fade;
+        lift = 0.1 + lift * (1 - fade);
+        holdFwd = 0;
+        a.model.visible = q < 1;
+        a.model.scale.setScalar(r);
+        a.model.position.set(0, r + 0.02 + q * 0.75 + Math.sin(q * Math.PI) * 0.3, 0.42 + q * 0.75);
+        a.model.rotation.x = a.t * 9;
+        if (a.t < 0.7 && Math.random() < dt * 22) this.#puff(sparks, (Math.random() - 0.5) * 0.3, 0.08, 0.45, { n: 1, color: '#e8f3ff', speed: 0.5, up: 0.4, life: 0.5, size: 0.13, gravity: 1.6 });
       } else if (a.kind === 'wave') {
         wave = fade * (2.35 + Math.sin(a.t * 11) * 0.38);
         this.tilt.rotation.z -= 0.1 * fade;
@@ -696,12 +715,12 @@ export class Penguin {
       const s = clamp(d / 7, 0.55, 2.6) * 1.55;
       const { w, h } = this.tag.userData;
       this.tag.scale.set(s * w, s * h, 1);
-      const hat = this.eq.h === 'muetze' ? 0.24 : ITEM[this.eq.h]?.shop === 'maske' ? 0.2 : 0;
-      this.top = this.tag.position.y = 1.1 + hat + s * (h / 2 - 0.024) + ({ joy: 0.42, lift: 0.52 }[this.act?.kind] || 0) + up;
+      this.top = this.tag.position.y = 1.1 + this.tall + s * (h / 2 - 0.024) + ({ joy: 0.42, lift: 0.52 }[this.act?.kind] || 0) + up;
     }
   }
   dispose() {
     this.stopAct();
+    this.#undress();
     if (this.tag) {
       this.tag.material.map.dispose();
       this.tag.material.dispose();

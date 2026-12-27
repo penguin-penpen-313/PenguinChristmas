@@ -1,13 +1,22 @@
 // ゲームの中身(値段・景品・お店・木の育ち方・サンタ)。難しさの調整はこのファイルだけで済みます。
+// 品物は、ここの ITEMS と、v1.1 で増えた分の items4.js。
+import { NEW_ITEMS } from './items4.js';
 
+export const VERSION = '1.1'; // タイトル画面の右下に出る
 export const START_COINS = 20;
 export const START_GIFTS = ['stroh', 'kugel', 'kugelb', 'bommel', 'stange']; // 入場したときに1つもらえる飾り
 export const MAX_PLAYERS = 20;
 export const MAX_NAME = 20;
+export const MAX_COINS = 10_000_000; // 持てるコインの上限
+export const MAX_EACH = 200; // 同じグッズを持てる数の上限(ツリーに飾っている分もふくむ)
+// 名前から、目に見えない文字や、文字の向きを変える記号を取りのぞく
+export const cleanName = (s) => s.replace(/[\u0000-\u001f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, '').trim().slice(0, MAX_NAME);
 
-// use: eat=食べ物 drink=飲み物 hold=手に持つ head=頭にかぶる neck=首につける
+// use: eat=食べ物 drink=飲み物 hold=手に持つ
+//   head=頭にかぶる eyes=めがね neck=首につける body=上着 legs=ズボン・スカート feet=くつ
 //   eat と drink は食べる用。それ以外は「雑貨」で、ツリーに飾れる。
 // shop: 手に入るお店のid。price がない物は景品。santa=サンタのプレゼントだけ、fest=ツリーが育った記念だけ
+//   schneew=雪の日のそり屋だけ、mann=みんなで雪だるまを完成させた記念だけ、ehre=たくさん集めた記念だけ
 export const ITEMS = [
   // ---------- ホットワインの店 ----------
   { id: 'gluehwein', ja: 'ホットワイン', en: 'Mulled wine', de: 'Glühwein', shop: 'glueh', price: 8, use: 'drink', note: ['シナモンと丁子が香る、市場の主役。', 'The star of the market, scented with cinnamon and cloves.', 'Der Star des Marktes, mit Zimt und Nelken.'] },
@@ -211,9 +220,15 @@ export const ITEMS = [
   // ---------- リボンひきと幸運の輪だけの大当たり ----------
   { id: 'kranich', ja: '金の折り鶴', en: 'Golden paper crane', de: 'Goldkranich', shop: 'faden', use: 'hold', note: ['リボンひきの大当たり。千羽めの一羽。', 'The top prize of the ribbon pull. Number one thousand.', 'Der Hauptgewinn beim Bänderziehen. Der tausendste.'] },
   { id: 'karus', ja: 'メリーゴーラウンド', en: 'Carousel', de: 'Karussell', shop: 'rad', use: 'hold', note: ['幸運の輪の大当たり。こちらもよく回る。', 'The top prize of the lucky wheel. It spins well, too.', 'Der Hauptgewinn am Glücksrad. Dreht sich auch ganz gut.'] },
+  ...NEW_ITEMS, // v1.1 で増えた物(items4.js)
 ];
-export const ITEM = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
+// __proto__: null … 'constructor' のような、どんな表にもはじめから入っている名前を、グッズと取りちがえないため
+export const ITEM = { __proto__: null, ...Object.fromEntries(ITEMS.map((i) => [i.id, i])) };
 export const TOTAL = ITEMS.length;
+// どこに身につけるか: h=頭 g=めがね n=首 b=上着 p=ズボン f=くつ d=手
+export const SLOT = { __proto__: null, head: 'h', eyes: 'g', neck: 'n', body: 'b', legs: 'p', feet: 'f', hold: 'd', eat: 'd', drink: 'd' };
+export const wearable = (id) => SLOT[ITEM[id].use] !== 'd';
+export const kept = (id) => ITEM[id].shop === 'ehre'; // たくさん集めた記念品は、売ったりわたしたりできない
 export const edible = (id) => ['eat', 'drink'].includes(ITEM[id].use);
 export const DECO = ITEMS.filter((i) => !edible(i.id));
 const from = (shop) => ITEMS.filter((i) => i.shop === shop).map((i) => i.id);
@@ -232,6 +247,9 @@ export const STALLS = [
   { id: 'maroni', kind: 'food', ja: '焼き栗', en: 'Roast Chestnuts', de: 'Heiße Maronen', colors: ['#5b3a22', '#f6d9a8'], keeper: 9 },
   { id: 'fischb', kind: 'food', ja: '魚の炙り焼き', en: 'Fish Grill', de: 'Flammlachs', colors: ['#14506b', '#e6f6ff'], keeper: 10 },
   { id: 'waffel', kind: 'food', ja: 'ワッフル', en: 'Waffles', de: 'Waffeln', colors: ['#b9772a', '#fff1d0'], keeper: 12 },
+  { id: 'kaffee', kind: 'food', ja: 'コーヒー', en: 'Coffee House', de: 'Kaffeehaus', colors: ['#5a3a28', '#f3e2c4'], keeper: 7, wear: { b: 'weste', n: 'fliege' } },
+  { id: 'gold', kind: 'food', ja: '黄金ジュース', en: 'Golden Juice', de: 'Goldsaft-Garten', colors: ['#d99a14', '#fffbe8'], keeper: 13, wear: { h: 'tirol', b: 'strick' } },
+  { id: 'kueche', kind: 'food', ja: 'ドイツ食堂', en: 'German Kitchen', de: 'Wirtshaus', colors: ['#2f5a3a', '#ffe9c0'], keeper: 10, wear: { b: 'kochj' } },
 
   { id: 'glas', kind: 'goods', ja: '飾りもの', en: 'Ornaments', de: 'Christbaumschmuck', colors: ['#5b2a6e', '#f7e9ff'], keeper: 5 },
   { id: 'holz', kind: 'goods', ja: '木のおもちゃ', en: 'Wooden Toys', de: 'Holzkunst', colors: ['#7a2c1d', '#ffe3b8'], keeper: 11 },
@@ -241,6 +259,14 @@ export const STALLS = [
   { id: 'spiel', kind: 'goods', ja: 'むかしのおもちゃ', en: 'Old-time Toys', de: 'Altes Spielzeug', colors: ['#1f6f6b', '#fff0c8'], keeper: 16 },
   { id: 'klang', kind: 'goods', ja: '音の店', en: 'Bells & Chimes', de: 'Klangwerkstatt', colors: ['#2f4a7c', '#f3f1ff'], keeper: 13 },
   { id: 'glueck', kind: 'goods', ja: '福の店', en: 'Lucky Charms', de: 'Glücksbringer', colors: ['#a3161f', '#ffe27a'], keeper: 0 },
+  { id: 'musik', kind: 'goods', ja: '楽器の店', en: 'Music Shop', de: 'Musikladen', colors: ['#7a1f3a', '#ffe3a3'], keeper: 4, wear: { h: 'zylinder', n: 'fliege' } },
+  { id: 'schnee', kind: 'goods', ja: '雪あそび', en: 'Snow Fun', de: 'Schneespaß', colors: ['#3f8fc9', '#ffffff'], keeper: 11, wear: { h: 'norwm', b: 'skijack' } },
+  { id: 'andenk', kind: 'goods', ja: 'ドイツみやげ', en: 'German Souvenirs', de: 'Andenken', colors: ['#24272f', '#f2c12e'], keeper: 17, wear: { h: 'bollen', p: 'dirndl' } },
+  { id: 'kleid', kind: 'goods', ja: '冬の服', en: 'Winter Clothes', de: 'Wintermode', colors: ['#9a2f4a', '#fff1e2'], keeper: 2, wear: { b: 'norweg' } },
+  { id: 'hose', kind: 'goods', ja: 'ズボンとスカート', en: 'Trousers & Skirts', de: 'Hosen & Röcke', colors: ['#2f4a8a', '#ffe9c9'], keeper: 6, wear: { b: 'ringel', p: 'lederh' } },
+  { id: 'schuh', kind: 'goods', ja: 'くつ', en: 'Shoes & Boots', de: 'Schuhe & Stiefel', colors: ['#6b4226', '#ffe9c0'], keeper: 9, wear: { b: 'zopf', n: 'karos' } },
+  { id: 'hut', kind: 'goods', ja: 'ぼうし', en: 'Hats & Caps', de: 'Hüte & Mützen', colors: ['#3a6b46', '#fff4d8'], keeper: 14, wear: { h: 'pudel' } },
+  { id: 'brille', kind: 'goods', ja: 'めがねと小物', en: 'Glasses & Trinkets', de: 'Brillen & Schmuck', colors: ['#5a3a8a', '#ffe6f2'], keeper: 3, wear: { g: 'sonnenb', n: 'lichtk' } },
 
   { id: 'schiess', kind: 'play', ja: '射的', en: 'Shooting Gallery', de: 'Schießbude', colors: ['#1d4f91', '#fff4e2'], keeper: 13 },
   { id: 'ring', kind: 'play', ja: '輪投げ', en: 'Ring Toss', de: 'Ringwurf', colors: ['#1c7a5a', '#fff4e2'], keeper: 17 },
@@ -255,10 +281,14 @@ export const STALLS = [
   { id: 'faden', kind: 'luck', ja: 'リボンひき', en: 'Ribbon Pull', de: 'Bänderziehen', colors: ['#c0397a', '#ffe9a8'], keeper: 12 },
   { id: 'rad', kind: 'luck', ja: '幸運の輪', en: 'Lucky Wheel', de: 'Glücksrad', colors: ['#6b2f8f', '#ffd34d'], keeper: 16 },
 ];
-export const STALL = Object.fromEntries(STALLS.map((s) => [s.id, s]));
+// 雪が降っているあいだだけ広場に来る、そりの店。出店のくじ(MARKET)には入らない
+export const CART = { id: 'schneew', kind: 'goods', ja: '雪の日のそり屋', en: 'Snow-Day Sleigh', de: 'Schneeschlitten', colors: ['#3f8fc9', '#ffffff'], keeper: 5, wear: { h: 'eiskr', n: 'wolkens' } };
+export const CART_GOODS = from(CART.id);
+export const STALL = Object.fromEntries([...STALLS, CART].map((s) => [s.id, s]));
 
-// 市場のならび: every 秒ごとに全部の店が入れかわる。pick は1回に出る数(合計10軒)、show は1軒にならぶ品物の上限
-export const MARKET = { every: 600, pick: { play: 3, luck: 1, food: 3, goods: 3 }, show: 6 };
+// 市場のならび: every 秒ごとに全部の店が入れかわる。pick は1回に出る数(合計10軒)、show は1軒にならぶ品物の数。
+// ならぶ物は、その店が来るたびに変わる(market.js)
+export const MARKET = { every: 600, pick: { play: 3, luck: 1, food: 3, goods: 3 }, show: 5 };
 
 // 腕だめし。need: 景品1つに必要な数(もらうと0にもどる)。景品は、その店の物からランダムに1つ。
 // 的の速さや当たりやすさは games.js と games2.js
@@ -311,17 +341,28 @@ export const CHAT = { text: 30, wait: 1 };
 // ツリーの雰囲気が変わる間隔(秒)、色がうつりかわるのにかける時間、出店の入れかえからずらす時間。中身は mood.js
 export const MOOD = { every: 900, blend: 90, shift: 450 };
 
-// サンタのそり: every 秒ごとに空を通り、プレゼントを gifts 個落とす。stay 秒で消える。
+// 雪: every を変えるときは database.rules.json の snow の 2400000(ミリ秒)も直す
+// every 秒ごとに1度、chance の確率で降る。fall 秒降りつづき、pile 秒かけて積もり、やんでから melt 秒かけてとける
+export const WEATHER = { every: 2400, chance: 0.6, fall: 600, pile: 400, melt: 480 };
+
+// みんなの雪だるま: 積もった雪を合わせて need 回のせると完成。変えるときは database.rules.json の snow の数字も直す
+export const SNOWMAN = { need: 40 };
+export const SNOWMAN_ITEMS = from('mann');
+// グッズを count 種類集めた人への記念品。1人1回だけで、売ったりわたしたりはできない
+export const HONOR = { count: 145, item: 'ehrens' };
+
+// サンタのそり: every 秒ごとに店の屋根の上を1周し、プレゼントを gifts 個落とす。stay 秒で消える。
 // プレゼントは1人ずつに別々に見えるので、取り合いにならない。1つ目は必ずグッズ、残りはコイン。
 export const SANTA = { every: 240, stay: 110, gifts: 3, coins: [4, 10], fresh: 0.5 };
 
 // にぎわいの店: every 秒ごとに入れかわる。お店と運だめしは半額、腕だめしはもらえるコインが2倍。
 export const LUCKY = { every: 300 };
 
+const everyday = (i) => i.price && i.shop !== CART.id; // 雪の日だけの物は、くじやサンタからは出ない
 const some = (list, rnd) => list[Math.floor(rnd() * list.length)];
 // 安い物ほど出やすい、お店の雑貨
 function cheap(rnd) {
-  const list = DECO.filter((i) => i.price);
+  const list = DECO.filter(everyday);
   let r = rnd() * list.reduce((s, i) => s + 1 / i.price, 0);
   return (list.find((i) => (r -= 1 / i.price) < 0) || list[0]).id;
 }
@@ -354,7 +395,9 @@ export function drawWheel(rnd = Math.random) {
 }
 // サンタのプレゼントの中身
 export function drawGift(got, rnd = Math.random) {
-  const pool = [...DECO.filter((i) => i.price).map((i) => i.id), ...SANTA_ITEMS, ...SANTA_ITEMS, ...SANTA_ITEMS, ...SANTA_ITEMS, ...SANTA_ITEMS];
+  // サンタだけの物が、4回に1回くらい出る
+  const goods = DECO.filter(everyday).map((i) => i.id);
+  const pool = [...goods, ...Array(Math.round(goods.length * 0.075)).fill(SANTA_ITEMS).flat()];
   const fresh = pool.filter((id) => !got.includes(id));
   return some(fresh.length && rnd() < SANTA.fresh ? fresh : pool, rnd);
 }

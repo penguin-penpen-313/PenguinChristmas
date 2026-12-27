@@ -54,6 +54,7 @@ export class Audio {
   duck(on) {
     if (!this.ctx || this.ducked === on) return;
     this.ducked = on;
+    this.music.gain.cancelScheduledValues(this.ctx.currentTime);
     this.music.gain.setTargetAtTime(on ? 0.02 : 0.5, this.ctx.currentTime, on ? 0.25 : 0.9);
   }
   toggle() {
@@ -61,6 +62,29 @@ export class Audio {
     localStorage.setItem('penguin-market-sound', this.on ? 'on' : 'off');
     if (this.out) this.out.gain.setTargetAtTime(this.on ? 1 : 0, this.ctx.currentTime, 0.05);
     return this.on;
+  }
+  // 教会の鐘を n 回。鳴っているあいだは、広場の曲を少しひかえめに
+  toll(n = 1) {
+    if (!this.ctx || !this.on || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime + 0.06;
+    for (let i = 0; i < n; i++) this.#church(t + i * 1.9);
+    if (this.ducked || n < 2) return;
+    this.music.gain.setTargetAtTime(0.2, t, 0.4);
+    this.music.gain.setTargetAtTime(0.5, t + n * 1.9 + 1, 1);
+  }
+  // 鐘の音は、ずれた倍音の重なり。低い音ほど長くのこる
+  #church(when) {
+    for (const [k, v, len] of [[0.5, 0.13, 5.5], [1, 0.12, 4.4], [1.19, 0.1, 3.6], [1.5, 0.05, 2.6], [2, 0.12, 2.8], [2.52, 0.05, 1.7], [3.01, 0.045, 1.2], [4.17, 0.03, 0.8], [5.4, 0.018, 0.5]]) {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.frequency.value = 262 * k;
+      g.gain.setValueAtTime(0, when);
+      g.gain.linearRampToValueAtTime(v, when + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, when + len);
+      o.connect(g).connect(this.out);
+      o.start(when);
+      o.stop(when + len + 0.05);
+    }
   }
   // オルゴール風の1音
   #bell(freq, when, vol, len, dest = this.music) {
@@ -115,12 +139,17 @@ export class Audio {
     else if (name === 'clink') seq([['E7', 0], ['B7', 0.015], ['G6', 0.12], ['C7', 0.2]], 0.12, 0.8);
     else if (name === 'grow') seq(['G5', 'B5', 'D6', 'G6', 'B6', 'D7'].map((n, i) => [n, i * 0.09]), 0.12, 1.1);
     else if (name === 'mood') seq(['E5', 'B5', 'F#6', 'G#6', 'B6'].map((n, i) => [n, i * 0.22]), 0.07, 1.8);
+    else if (name === 'snow') seq(['B6', 'F#6', 'D#6', 'G#6', 'C#6', 'F#6'].map((n, i) => [n, i * 0.34]), 0.055, 2.2);
     else if (name === 'market') seq([['C6', 0], ['G5', 0.18], ['E6', 0.36], ['C6', 0.54]], 0.12, 1.2);
     else if (name === 'snowfall') {
       this.#noise(t, 0.7, 420, 0.42);
       this.#noise(t + 0.45, 0.9, 260, 0.3);
       seq(['E7', 'C7', 'G6', 'A6', 'E6'].map((n, i) => [n, 0.1 + i * 0.13]), 0.045, 1.2);
     } else if (name === 'jump') this.#glide(330, 720, t, 0.16, 0.1);
+    else if (name === 'pat') {
+      this.#noise(t, 0.13, 520, 0.34);
+      seq([['E6', 0.03]], 0.04, 0.2);
+    }
     else if (name === 'say') seq([['A5', 0], ['D6', 0.06]], 0.045, 0.16);
     else if (name === 'count') seq([['A5', 0]], 0.13, 0.3);
     else if (name === 'shutter') {
@@ -167,14 +196,70 @@ export class Audio {
   // 合奏の1音(songs.js の event)。wait=いまから何秒後か
   note(kind, f, wait, len, vol) {
     if (!this.ctx || !this.on || this.ctx.state !== 'running') return;
-    const t = this.ctx.currentTime + wait;
-    if (kind === 'bell') this.#bell(f, t, vol, len, this.out);
+    this.#sound(kind, f, this.ctx.currentTime + wait, len, vol);
+  }
+  // のこぎり波をフィルターに通した、のびる音。from と to は、フィルターのひらきぐあい(高さの何倍か)
+  #bow(f, t, len, vol, { attack, from, to, shake = 0 }) {
+    const g = this.ctx.createGain();
+    const cut = this.ctx.createBiquadFilter();
+    cut.type = 'lowpass';
+    cut.frequency.setValueAtTime(Math.min(12000, f * from), t);
+    cut.frequency.linearRampToValueAtTime(Math.min(12000, f * to), t + attack * 1.5);
+    const end = t + Math.max(len, attack + 0.06);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + attack);
+    g.gain.setValueAtTime(vol * 0.85, Math.max(t + attack, end - 0.07));
+    g.gain.linearRampToValueAtTime(0, end);
+    cut.connect(g).connect(this.to);
+    for (const k of [1, 1.004]) {
+      const o = this.ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.value = f * k;
+      if (shake && len > 0.25) {
+        const v = this.ctx.createOscillator();
+        const a = this.ctx.createGain();
+        v.frequency.value = 5.6;
+        a.gain.setValueAtTime(0, t);
+        a.gain.linearRampToValueAtTime(f * shake, t + 0.3);
+        v.connect(a).connect(o.frequency);
+        v.start(t);
+        v.stop(end + 0.02);
+      }
+      o.connect(cut);
+      o.start(t);
+      o.stop(end + 0.02);
+    }
+  }
+  // はじいてへる音。[何倍の高さ, 大きさ, 長さ] の重なり
+  #ping(f, t, len, vol, list) {
+    for (const [k, v, l] of list) {
+      if (f * k > 14000) continue;
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.frequency.value = f * k;
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(vol * v, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + len * l + 0.05);
+      o.connect(g).connect(this.to);
+      o.start(t);
+      o.stop(t + len * l + 0.07);
+    }
+  }
+  #sound(kind, f, t, len, vol) {
+    if (kind === 'bell') this.#bell(f, t, vol, len, this.to);
+    else if (kind === 'pluck') {
+      this.#ping(f, t, Math.max(0.7, len), vol, [[1, 0.8, 1], [2, 0.5, 0.7], [3, 0.3, 0.45], [4, 0.16, 0.32], [5.01, 0.1, 0.22]]);
+      this.#noise(t, 0.02, 2400, vol * 0.5);
+    } else if (kind === 'wood') this.#ping(f, t, 0.34, vol, [[1, 1, 1], [3.98, 0.32, 0.35], [9.2, 0.12, 0.14]]);
+    else if (kind === 'ting') this.#ping(4300, t, 1.1, vol, [[1, 0.6, 1], [1.53, 0.5, 0.8], [2.18, 0.3, 0.6]]);
+    else if (kind === 'string') this.#bow(f, t, len, vol, { attack: 0.07, from: 2.2, to: 5, shake: 0.006 });
+    else if (kind === 'brass') this.#bow(f, t, len, vol, { attack: 0.035, from: 1.4, to: 6.5 });
     else if (kind === 'flute') {
       this.#glide(f * 0.985, f, t, len, vol);
       this.#glide(f * 2, f * 2.003, t, len, vol * 0.18);
       this.#noise(t, Math.min(0.09, len), f * 2, vol * 0.5);
     } else if (kind === 'reed') for (const k of [1, 1.007]) this.#glide(f * k, f * k * 1.001, t, len, vol, 'sawtooth');
-    else if (kind === 'jingle') for (const [k, d] of [[2637, 0], [3520, 0.012], [4435, 0.02]]) this.#bell(k, t + d, vol, 0.24, this.out);
+    else if (kind === 'jingle') for (const [k, d] of [[2637, 0], [3520, 0.012], [4435, 0.02]]) this.#bell(k, t + d, vol, 0.24, this.to);
     else if (kind === 'shake') this.#noise(t, 0.05, 3600, vol);
     else if (kind === 'low') {
       this.#glide(150, 62, t, 0.2, vol * 0.5);
@@ -197,7 +282,17 @@ export class Audio {
     const times = (n, step, f) => Array.from({ length: n }, (_, i) => f(t + i * step, i));
     // 「もみの木」の出だし
     const tune = [['C5', 0], ['F5', 0.4], ['F5', 1], ['F5', 1.2], ['G5', 1.6], ['A5', 2.4], ['A5', 3], ['A5', 3.2]];
-    if (name === 'bird') {
+    // 楽器のおもちゃ [音色, 高さの倍率, 大きさ]
+    const solo = { guitar: ['pluck', 0.5, 0.2], harp: ['pluck', 1, 0.17], violin: ['string', 1, 0.055], cello: ['string', 0.25, 0.1], trumpet: ['brass', 0.5, 0.075], tuba: ['brass', 0.25, 0.12], xylo: ['wood', 1, 0.18], harmonica: ['reed', 1, 0.034] }[name];
+    if (solo) {
+      for (const [n, d] of tune) this.#sound(solo[0], hz(n) * solo[1], t + d * 1.1, d === 1 || d === 3 ? 0.2 : 0.42, solo[2] * vol);
+      if (name === 'guitar') for (const [d, list] of [[0.44, ['F3', 'A3', 'C4']], [1.76, ['C3', 'E3', 'Bb3']], [2.64, ['F3', 'C4', 'F4']]]) list.forEach((n, i) => this.#sound('pluck', hz(n), t + d + i * 0.03, 1.4, 0.07 * vol));
+    } else if (name === 'triangle') times(5, 0.72, (w, i) => this.#sound('ting', 0, w, 1, (i % 2 ? 0.05 : 0.09) * vol));
+    else if (name === 'tambourine') times(14, 0.25, (w, i) => (this.#sound('jingle', 0, w, 0.2, (i % 2 ? 0.03 : 0.055) * vol), i % 4 === 0 && this.#sound('tap', 0, w, 0.1, 0.3 * vol)));
+    else if (name === 'cowbell') times(8, 0.4, (w, i) => [562, 845].forEach((f) => this.#glide(f * (i % 2 ? 1.12 : 1), f * (i % 2 ? 1.12 : 1) * 0.99, w, 0.16, 0.06 * vol, 'square')));
+    else if (name === 'cuckoo') times(3, 1.2, (w) => (this.#glide(660, 655, w, 0.26, 0.12 * vol, 'sine'), this.#glide(523, 519, w + 0.4, 0.42, 0.12 * vol, 'sine')));
+    else if (name === 'march') times(16, 0.25, (w, i) => this.#noise(w, i % 4 ? 0.05 : 0.09, i % 4 ? 1500 : 700, (i % 4 ? 0.14 : 0.24) * vol));
+    else if (name === 'bird') {
       for (const d of [0, 0.75, 1.35, 2.2]) for (let i = 0; i < 4; i++) this.#glide(1900 + i * 130, 2700 + (i % 2) * 500, t + d + i * 0.11, 0.09, 0.11 * vol);
     } else if (name === 'breath') times(3, 0.95, (w) => this.#noise(w, 0.6, 900, 0.16 * vol));
     else if (name === 'call') times(4, 0.7, (w, i) => this.#glide(i % 2 ? 520 : 440, i % 2 ? 430 : 560, w, 0.24, 0.1 * vol, 'triangle'));

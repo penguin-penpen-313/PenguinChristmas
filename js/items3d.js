@@ -1,7 +1,10 @@
 import * as THREE from '../vendor/three.min.js';
+import { ARMS, CLOTHES, CLOTHES_ON, SHOES } from './clothes.js';
 import { MORE } from './goods3d.js';
-import { Batch, G, glass, heartShape, paint, starShape } from './util.js';
+import { Batch, G, glass, heartShape, paint, starShape, wideness } from './util.js';
 import { WARES, WARES_ON } from './wares3d.js';
+import { WARES4 } from './wares4.js';
+import { WARES5, WARES5_ON } from './wares5.js';
 
 const PI = Math.PI;
 const WOOD = '#b98350';
@@ -26,10 +29,13 @@ const tinyTree = (b, x, y, z, s) => {
   for (let i = 0; i < 3; i++) b.add(G.cone(0.16 - i * 0.04, 0.16, 7), '#2f7d4f', x, y + (0.08 + i * 0.09) * s, z, { s });
 };
 
-// それぞれ自由な寸法で組み立て、最後に「最大辺=1・底が0」へそろえる。追加の雑貨は goods3d.js、入れかわりで出る店の物は wares3d.js。
+// それぞれ自由な寸法で組み立て、最後に「最大辺=1・底が0」へそろえる。追加の雑貨は goods3d.js、入れかわりで出る店の物は wares3d.js と wares4.js、雪の日の物は wares5.js、着る物は clothes.js。
 const BUILD = {
   ...MORE,
   ...WARES,
+  ...WARES4,
+  ...WARES5,
+  ...CLOTHES,
   gluehwein(b) {
     mugShape(b, '#b3202c', '#5d0f1e');
     b.add(G.cyl(0.13, 0.13, 0.03, 14), '#ff9d2e', -0.08, 0.63, 0.05, { r: [0.5, 0, 0.3] });
@@ -326,6 +332,8 @@ const BUILD = {
 // 身につける物は「背の高さ1のペンギン」の座標で直接つくる。
 const WEAR = {
   ...WARES_ON,
+  ...CLOTHES_ON,
+  ...WARES5_ON,
   muetze(b) {
     b.add(G.tor(0.19, 0.048, 8, 20), '#ffffff', 0, 0.925, -0.01, { r: [PI / 2 - 0.12, 0, 0] });
     b.add(G.cone(0.19, 0.24, 14), '#c0202f', 0, 1.04, -0.025, { r: [-0.18, 0, 0] });
@@ -355,7 +363,10 @@ const WEAR = {
 
 const cache = new Map();
 function parts(id) {
-  if (cache.has(id)) return cache.get(id);
+  if (!cache.has(id)) cache.set(id, make(id));
+  return cache.get(id);
+}
+function make(id) {
   const b = new Batch();
   const extra = {};
   (BUILD[id] || WEAR[id])(b, extra);
@@ -371,13 +382,12 @@ function parts(id) {
   geo.computeBoundingSphere();
   const out = { geo, h };
   if (ball) out.glass = ball.applyMatrix4(move);
-  cache.set(id, out);
   return out;
 }
 
 // 手に持つ・頭上に掲げる・店に並べる用。size=最大辺の長さ
-export function itemModel(id, size = 1) {
-  const p = parts(id);
+export const itemModel = (id, size = 1) => modelOf(parts(id), size);
+function modelOf(p, size) {
   const g = new THREE.Group();
   g.add(new THREE.Mesh(p.geo, paint));
   if (p.glass) g.add(new THREE.Mesh(p.glass, glass));
@@ -388,14 +398,50 @@ export function itemModel(id, size = 1) {
 export const itemGeometry = (id) => parts(id).geo;
 export const itemParts = parts; // { geo, h: 高さ, glass: ガラスの部分(あれば) }
 
-const wearCache = new Map();
-export function wearModel(id) {
-  if (!wearCache.has(id)) {
-    const b = new Batch();
+// 着ている物を1つの形にまとめる(描画回数を増やさないため)。eq は { h, g, n, b, p }、w は胴の太さ。
+// 戻り値: { body: 体につける形, top: いちばん高いところ, arms: [左右のそで] }。何も着ていなければ空
+export function outfit(eq, w = 1) {
+  const b = new Batch();
+  const put = (id, k = 1) => {
+    if (!id) return;
+    const from = b.pos.length;
     WEAR[id](b);
-    wearCache.set(id, b.geometry());
+    if (k !== 1) for (let i = from; i < b.pos.length; i += 3) {
+      b.pos[i] *= k;
+      b.pos[i + 2] *= k;
+    }
+  };
+  put(eq.p);
+  put(eq.b);
+  for (let i = 0; i < b.pos.length; i += 3) {
+    const k = wideness(b.pos[i + 1], w);
+    b.pos[i] *= k;
+    b.pos[i + 2] *= k;
   }
-  return new THREE.Mesh(wearCache.get(id), paint);
+  put(eq.n, eq.b ? 1.08 : 1); // 上着の上から巻く
+  put(eq.g);
+  put(eq.h);
+  const out = { top: 1 };
+  if (b.pos.length) {
+    for (let i = 1; i < b.pos.length; i += 3) out.top = Math.max(out.top, b.pos[i]);
+    out.body = new THREE.Mesh(b.geometry(), paint);
+  }
+  if (ARMS[eq.b]) {
+    const arm = new Batch();
+    ARMS[eq.b](arm);
+    const geo = arm.geometry();
+    out.arms = [new THREE.Mesh(geo, paint), new THREE.Mesh(geo, paint)];
+  }
+  return out;
+}
+const shoes = new Map();
+export function shoeGeometry(id) {
+  if (!shoes.has(id)) {
+    const b = new Batch();
+    SHOES[id](b);
+    shoes.set(id, b.geometry());
+  }
+  return shoes.get(id);
 }
 
 // 図鑑やお店の画面に使う絵は、同じ3Dモデルを撮影して作る(撮影用の描画領域は使い終えたら捨てる)。
@@ -418,12 +464,19 @@ export function makeIcons(ids, px = 176) {
     const until = performance.now() + 12;
     while (rest.length && performance.now() < until) {
       const id = rest.shift();
-      const m = itemModel(id, 0.98);
-      m.position.y = 0.46 - parts(id).h * 0.49;
+      // 種類が多いので、まだ使っていない物の形は、撮ったらすぐ捨てる
+      const kept = cache.get(id);
+      const p = kept || make(id);
+      const m = modelOf(p, 0.98);
+      m.position.y = 0.46 - p.h * 0.49;
       scene.add(m);
       r.render(scene, cam);
       out[id] = r.domElement.toDataURL('image/png');
       scene.remove(m);
+      if (!kept) {
+        p.geo.dispose();
+        p.glass?.dispose();
+      }
     }
     if (rest.length) return setTimeout(step, 8);
     r.dispose();

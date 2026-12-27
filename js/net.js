@@ -1,8 +1,8 @@
 import { ROOM, firebaseConfig } from './config.js';
-import { MAX_NAME, MAX_PLAYERS, TREE } from './data.js';
+import { MAX_NAME, MAX_PLAYERS, SNOWMAN, TOTAL, TREE, cleanName } from './data.js';
 
 // 通信はこのファイルに閉じ込めてある。
-// すべて Realtime Database を使う: 入室・位置・しぐさ・おしゃべり・ツリーの飾り・交換・BAN。
+// すべて Realtime Database を使う: 入室・位置・しぐさ・おしゃべり・ツリーの飾り・交換・みんなの雪だるま・BAN。
 // 出店・ツリーの雰囲気・サンタは、サーバーの時計(now)から各自の画面で計算するので通信しない。
 // ツリーの飾りは「席」の下に入れてある。退室や切断で席が消えると、飾りもいっしょに消える。
 // 位置は毎フレーム送らず、歩いた道すじを0.45秒ぶんずつまとめて送り、受け手がその道すじを再生する。
@@ -36,11 +36,13 @@ class Base {
   onExit = () => {};
   onTree = () => {}; // 自分の飾りが変わった
   onOnline = () => {};
+  onSnow = () => {}; // みんなの雪だるまが育った
   onAdmin = () => {};
   onLost = () => {};
   others = new Map();
   me = null;
   admin = false;
+  snow = { id: -1, n: 0 }; // みんなの雪だるま。id=何回目の雪か(weather.js) n=のせた雪の数
   offset = 0; // サーバーの時計とのずれ
   now() {
     return Date.now() + this.offset;
@@ -48,6 +50,18 @@ class Base {
   // 自分がいま飾っているもの { o0: { i:グッズ, p:場所, t:メッセージ, c:灯りの色, at }, … }
   get tree() {
     return this.me?.tree || {};
+  }
+  setSnow(s) {
+    this.snow = s || { id: -1, n: 0 };
+    this.onSnow();
+  }
+  // 雪を1つのせる(この端末の中だけで数えるとき)
+  #heap(id) {
+    if (this.snow.id === id && this.snow.n >= SNOWMAN.need) return;
+    this.setSnow({ id, n: (this.snow.id === id ? this.snow.n : 0) + 1 });
+  }
+  async addSnow(id) {
+    this.#heap(id);
   }
   freeKey() {
     return Array.from({ length: TREE.each }, (_, i) => `o${i}`).find((k) => !this.tree[k]);
@@ -87,6 +101,17 @@ class SoloNet extends Base {
     this.#set(rest);
   }
 }
+
+// ほかの人から届いた席の中身を、画面に出しても困らない形にする。ルールで防げない分(改造されたゲームから届く物)への備え
+const inside = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v) || 0));
+const tidy = (d) => ({
+  ...d,
+  name: cleanName(String(d.name)) || '?',
+  cnt: Math.floor(inside(d.cnt, 0, TOTAL)),
+  x: inside(d.x, -20, 20),
+  z: inside(d.z, -20, 20),
+  ask: d.ask && /^[-\w]{1,30}$/.test(d.ask.t) ? d.ask : null,
+});
 
 const denied = (e) => /permission.?denied/i.test(`${e?.code} ${e?.message}`);
 
@@ -196,6 +221,8 @@ class FireNet extends Base {
       rt.onChildAdded(players, (s) => this.#incoming(s.key, s.val()), lost),
       rt.onChildChanged(players, (s) => this.#incoming(s.key, s.val()), lost),
       rt.onChildRemoved(players, (s) => this.#incoming(s.key, null), lost),
+      // ルールが古くて読めないときは、自分の画面の中だけで雪だるまを作る
+      rt.onValue(this.#room('snow'), (s) => this.setSnow(s.val()), () => (this.alone = true)),
     ];
     this.timer = setInterval(() => this.#sweep(), 5000);
   }
@@ -229,7 +256,7 @@ class FireNet extends Base {
     const age = known ? 0 : Math.max(0, this.now() - d.seen);
     if (old && !known) this.#drop(id);
     if (age > GONE) return;
-    const now = { ...d, name: String(d.name).slice(0, MAX_NAME), key: `${id}-${d.sid}`, slot: id, heard: performance.now() - age };
+    const now = { ...tidy(d), key: `${id}-${d.sid}`, slot: id, heard: performance.now() - age };
     this.others.set(id, now);
     if (known) this.onChange(now, old);
     else this.onEnter(now);
@@ -359,6 +386,16 @@ class FireNet extends Base {
   // 主催者がほかの人の飾りをはずす
   takeDown(slot, k) {
     return this.rt.remove(this.#room(`players/${slot}/tree/${k}`));
+  }
+
+  // ---------- みんなの雪だるま ----------
+  async addSnow(id) {
+    if (this.alone) return super.addSnow(id);
+    if (!this.slot || !this.online) throw new Error('offline');
+    await this.rt.runTransaction(this.#room('snow'), (cur) => {
+      if (!cur || cur.id < id) return { id, n: 1 };
+      return cur.id === id && cur.n < SNOWMAN.need ? { id, n: cur.n + 1 } : undefined;
+    }, { applyLocally: false });
   }
 
   // ---------- おしゃべり ----------

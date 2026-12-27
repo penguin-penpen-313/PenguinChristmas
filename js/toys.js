@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.min.js';
 import { Batch, clamp, paint } from './util.js';
-import { itemModel } from './items3d.js';
+import { itemModel, itemParts } from './items3d.js';
 import { WARES } from './wares3d.js';
 
 // 手に持って遊べるおもちゃ。ここに足すと、そのグッズに「吹く」「鳴らす」などのしぐさが付く。
@@ -8,12 +8,25 @@ import { WARES } from './wares3d.js';
 // turn=前を向かせるための回転 ground=true なら体ではなく地面に置く
 const PI = Math.PI;
 export const TOYS = {
+  __proto__: null, // ほかの人から届いた名前でも引くので、表にある物だけを見つける
   pfeife: { do: 'blow', verb: 'blow', sound: 'bird', size: 0.34, turn: PI / 2, note: '#8fdcff' },
   windrad: { do: 'blow', verb: 'blow', sound: 'breath', size: 0.62, note: '#ffffff' },
   dosent: { do: 'blow', verb: 'call', sound: 'call', size: 0.34, note: '#ffb3cf' },
   schellen: { do: 'ring', verb: 'ring', sound: 'jingle', size: 0.36 },
   glocke: { do: 'ring', verb: 'ring', sound: 'bell', size: 0.36 },
   windsp: { do: 'ring', verb: 'ring', sound: 'chime', size: 0.44 },
+  kuhgl: { do: 'ring', verb: 'ring', sound: 'cowbell', size: 0.38 },
+  rassel: { do: 'ring', verb: 'shake', sound: 'rattle', size: 0.4 },
+  triangel: { do: 'ring', verb: 'ring', sound: 'triangle', size: 0.42 },
+  tamburin: { do: 'ring', verb: 'shake', sound: 'tambourine', size: 0.44 },
+  mundh: { do: 'blow', verb: 'music', sound: 'harmonica', size: 0.32, note: '#ffd97a', dur: 5.2 },
+  trompete: { do: 'blow', verb: 'music', sound: 'trumpet', size: 0.62, turn: -PI / 2, y: 0.52, z: 0.62, note: '#ffd97a', dur: 5.2 },
+  tuba: { do: 'blow', verb: 'music', sound: 'tuba', size: 0.72, y: 0.14, z: 0.42, note: '#ffc46a', dur: 5.2 },
+  xylo: { do: 'drum', verb: 'music', sound: 'xylo', size: 0.62, dur: 5.2 },
+  gitarre: { do: 'strum', verb: 'music', sound: 'guitar', size: 0.86, tip: -1.15, dur: 5.2 },
+  geige: { do: 'strum', verb: 'music', sound: 'violin', size: 0.62, tip: -0.95, y: 0.52, dur: 5.2 },
+  harfe: { do: 'strum', verb: 'music', sound: 'harp', size: 0.74, y: 0.06, dur: 5.2 },
+  cello: { do: 'strum', verb: 'music', sound: 'cello', size: 1.02, y: 0.0, dur: 5.2 },
   murmel: { do: 'ring', verb: 'shake', sound: 'rattle', size: 0.36 },
   dome: { do: 'ring', verb: 'shake', sound: 'chime', size: 0.4, note: '#ffffff' },
   spieluhr: { do: 'show', verb: 'ring', sound: 'musicbox', size: 0.42, dur: 6.4 },
@@ -32,6 +45,19 @@ export const TOYS = {
   pingu: { do: 'hug', verb: 'hug', sound: 'soft', size: 0.46 },
   eisb: { do: 'hug', verb: 'hug', sound: 'soft', size: 0.46 },
   schaf: { do: 'hug', verb: 'hug', sound: 'soft', size: 0.44 },
+  robbe: { do: 'hug', verb: 'hug', sound: 'soft', size: 0.5 },
+  yeti: { do: 'hug', verb: 'hug', sound: 'soft', size: 0.46 },
+  dackel: { do: 'hug', verb: 'hug', sound: 'soft', size: 0.56 },
+  waermfl: { do: 'hug', verb: 'hug', sound: 'soft', size: 0.46 },
+  hockey: { do: 'swing', verb: 'swing', sound: 'thump', size: 0.8, flip: true, dur: 3.2 },
+  schaufel: { do: 'swing', verb: 'shovel', sound: 'thump', size: 0.82, flip: true, dur: 3.2 },
+  kuckuck: { do: 'show', verb: 'ring', sound: 'cuckoo', size: 0.5, dur: 4.6 },
+  springt: { do: 'show', verb: 'open', sound: 'boing', size: 0.5, hop: true },
+  kaleido: { do: 'show', verb: 'turn', sound: 'chime', size: 0.44, spin: 2 },
+  stecken: { do: 'hobby', verb: 'ride', sound: 'gallop', size: 0.92, ground: true, dur: 4.6 },
+  kutsche: { do: 'run', verb: 'run', sound: 'gallop', size: 0.62, ground: true, dur: 5.2 },
+  zinnsold: { do: 'run', verb: 'run', sound: 'march', size: 0.42, turn: -PI / 2, ground: true, waddle: true, dur: 4.6 },
+  eisstock: { do: 'run', verb: 'slide', sound: 'whirr', size: 0.42, ground: true, dur: 4.6 },
   kreisel: { do: 'spin', verb: 'turn', sound: 'whirr', size: 0.36, ground: true, dur: 4.4 },
   lok: { do: 'run', verb: 'run', sound: 'train', size: 0.5, ground: true, smoke: true, dur: 5.2 },
   auto: { do: 'run', verb: 'run', sound: 'tick', size: 0.44, ground: true, dur: 4.6 },
@@ -48,8 +74,16 @@ export const isToy = (id) => !!TOYS[id];
 // かざぐるまだけは、羽根が棒と別に回るように、2つに分けて作る
 let wheel = null;
 export function toyModel(id) {
-  const { size } = TOYS[id];
-  if (id !== 'windrad') return itemModel(id, size);
+  const { size, flip } = TOYS[id];
+  if (id !== 'windrad') {
+    const g = itemModel(id, size);
+    // 持つところが上にある物は、さかさまにして、持つところを原点に
+    if (flip) for (const m of g.children) {
+      m.rotation.z = PI;
+      m.position.y = itemParts(id).h;
+    }
+    return g;
+  }
   if (!wheel) {
     const [stick, sail] = [new Batch(), new Batch()];
     let n = 0;
@@ -76,7 +110,7 @@ export const POSES = {
     const b = Math.sin(t * 5.2);
     both(o, 1.2 * k, 0.12);
     o.rx = -0.1 * k + 0.05 * b * k;
-    m.position.set(0, m.userData.sail ? 0.28 : 0.6, m.userData.sail ? 0.52 : 0.5);
+    m.position.set(0, m.userData.sail ? 0.28 : y.y ?? 0.6, m.userData.sail ? 0.52 : y.z ?? 0.5);
     if (m.userData.sail) m.userData.sail.rotation.z = -6 * t * t * Math.max(0.3, 1 - t * 0.12);
     else m.rotation.set(0, y.turn || 0, 0);
     if (beat(t * 5)) puff((Math.random() - 0.5) * 0.3, 0.86, 0.68, { n: 1, color: y.note, speed: 0.3, up: 0.6, life: 1.3, size: 0.17, spread: 0.12, gravity: -0.1 });
@@ -112,6 +146,15 @@ export const POSES = {
     m.scale.x *= 1 + b * 0.26;
     if (beat(t * 3.4)) puff((Math.random() - 0.5) * 0.7, 0.8, 0.4, { n: 1, color: NOTE[Math.floor(Math.random() * 4)], speed: 0.3, up: 0.8, life: 1.4, size: 0.2, spread: 0.2, gravity: 0 });
   },
+  // 弦楽器。左の羽でかかえて、右の羽でひく
+  strum({ m, t, k, o, y, puff, beat }) {
+    const b = Math.sin(t * 5.6);
+    Object.assign(o, { swingL: 1.15 * k, liftL: 0.12, swingR: (0.95 + b * 0.16) * k, liftR: (0.05 - b * 0.3) * k });
+    o.rz = Math.sin(t * 2.8) * 0.09 * k;
+    m.position.set(y.tip ? -0.34 * Math.sin(-y.tip) * y.size * 1.1 : 0, y.y ?? 0.34, 0.43);
+    m.rotation.set(0, 0, y.tip || Math.sin(t * 2.8) * 0.04);
+    if (beat(t * 3)) puff((Math.random() - 0.5) * 0.6, 0.8, 0.45, { n: 1, color: NOTE[Math.floor(Math.random() * 4)], speed: 0.3, up: 0.8, life: 1.4, size: 0.19, spread: 0.2, gravity: 0 });
+  },
   drum({ m, t, k, o, puff, beat }) {
     const hit = (s) => Math.max(0, Math.sin(t * 12.5 + s)) ** 2;
     Object.assign(o, { swingL: (0.75 + hit(0) * 0.7) * k, swingR: (0.75 + hit(PI) * 0.7) * k, liftL: 0.02, liftR: 0.02 });
@@ -134,7 +177,7 @@ export const POSES = {
     both(o, (0.75 + a * 1.75) * k, 0.02);
     o.rx = (0.24 - a * 0.42) * k;
     m.position.set(0, 0.36 + a * 0.45, 0.4 - a * 0.12);
-    m.rotation.x = 1.5 - a * 1.9;
+    m.rotation.set(1.62 - a * 2.02, PI / 2, 0); // 頭の平らな面が地面に当たる向き
     if (beat(t / 1.5 - 0.69 + 1) && t > 0.5) puff(0, 0.1, 1, { n: 22, color: '#e8f3ff', speed: 1.3, up: 0.8, life: 0.7, size: 0.18, spread: 0.3, gravity: 1.6 });
   },
   hug({ m, t, k, o, puff, beat }) {
@@ -167,6 +210,17 @@ export const POSES = {
     m.position.set(0, 0, 0.08);
     m.rotation.set(b * 0.16 * k, y.turn, 0, 'XYZ');
     if (beat(t * 1.91)) puff(0, 0.08, 0.5 * Math.sign(b), { n: 5, color: '#e8f3ff', speed: 0.6, up: 0.4, life: 0.7, size: 0.14, spread: 0.4 });
+  },
+  // 棒のお馬にまたがって、ぴょんぴょん
+  hobby({ m, t, k, o, puff, beat }) {
+    const b = Math.abs(Math.sin(t * 6));
+    both(o, 1.05 * k, 0.05);
+    o.up = b * 0.13 * k;
+    o.rx = (0.1 - b * 0.12) * k;
+    o.ry = Math.sin(t * 1.4) * 0.2 * k;
+    m.position.set(0, 0.04 + o.up, 0.1);
+    m.rotation.set(0.5 - b * 0.12, 0, 0);
+    if (beat(t * 1.91)) puff(0, 0.06, 0.1, { n: 5, color: '#e8f3ff', speed: 0.6, up: 0.4, life: 0.7, size: 0.14, spread: 0.4 });
   },
   fly({ m, t, k, o, y, puff, beat }) {
     const w = t * 2.3 + 0.4;

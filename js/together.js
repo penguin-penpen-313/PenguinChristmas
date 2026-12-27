@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.min.js';
-import { SONGS } from './songs.js';
+import { SONGS, line } from './songs.js';
 import { SIZE, treeRadius } from './tree3d.js';
 import { clamp } from './util.js';
 
@@ -104,9 +104,57 @@ export class SnowFall {
 }
 
 // ---------- 合奏 ----------
-// 楽器になるおもちゃと、受けもつパート(songs.js の parts)
-export const PARTS = { pfeife: 'flute', akko: 'accordion', spieluhr: 'box', karus: 'box', glocke: 'bells', windsp: 'chimes', schellen: 'jingle', murmel: 'shaker', trommel: 'drum' };
-const MELODY = ['flute', 'box', 'accordion'];
+// 楽器になるおもちゃ [音色(songs.js の VOICES), できるパート(得意な順)]
+export const PARTS = {
+  __proto__: null,
+  trommel: ['drum', ['drum']],
+  schellen: ['jingle', ['drum']],
+  murmel: ['shaker', ['drum']],
+  triangel: ['triangle', ['drum']],
+  tamburin: ['tambourine', ['drum']],
+  rassel: ['shaker', ['drum']],
+  kuhgl: ['cowbell', ['drum']],
+  pfeife: ['flute', ['melody', 'chorus']],
+  spieluhr: ['box', ['melody', 'chorus']],
+  karus: ['box', ['melody', 'chorus']],
+  xylo: ['xylo', ['melody', 'chorus']],
+  geige: ['violin', ['melody', 'chorus']],
+  trompete: ['trumpet', ['melody', 'chorus']],
+  mundh: ['harmonica', ['melody', 'chorus']],
+  glocke: ['bells', ['chorus', 'melody']],
+  windsp: ['chimes', ['chorus', 'melody']],
+  akko: ['accordion', ['melody', 'chorus', 'bass']],
+  gitarre: ['guitar', ['chorus', 'melody', 'bass']],
+  harfe: ['harp', ['chorus', 'melody', 'bass']],
+  tuba: ['tuba', ['bass', 'melody']],
+  cello: ['cello', ['bass', 'melody']],
+};
+export const ROLES = ['drum', 'bass', 'melody', 'chorus'];
+const WORTH = [30, 40, 100, 25]; // そのパートがいるときの、曲のよさ
+const HUE = { drum: '#ffd97a', bass: '#8fdcff', melody: '#ff8fa8', chorus: '#a8f0b0' }; // 頭の上の音符の色
+
+// いまいる楽器で、いちばんいい組み合わせに分ける。list = [[できるパート], …](始めた順)。戻り値はパートの名前のならび。
+// 歌がかならず入り、できるだけ多くのパートがそろうように。5人からは重なってよく、少ないパートへ回る
+export function arrange(list) {
+  let best = new Map([[0, { v: 0, pick: [] }]]); // もうそろったパートの組 → いちばんいい分け方
+  for (const [n, can] of list.entries()) {
+    const next = new Map();
+    for (const [mask, s] of best) can.forEach((role, i) => {
+      const bit = 1 << ROLES.indexOf(role);
+      const v = s.v + (mask & bit ? -4 : WORTH[ROLES.indexOf(role)]) - i * 3 - (role === 'melody' ? n * 0.01 : 0); // 迷ったら、先に始めた人が歌
+      const old = next.get(mask | bit);
+      if (!old || v > old.v) next.set(mask | bit, { v, pick: [...s.pick, role] });
+    });
+    best = next;
+  }
+  const { pick } = [...best.values()].sort((a, b) => b.v - a.v)[0];
+  const count = (role) => pick.filter((x) => x === role).length;
+  list.forEach((can, i) => {
+    const few = [...can].sort((a, b) => count(a) - count(b))[0];
+    if (count(pick[i]) - count(few) > 1) pick[i] = few;
+  });
+  return pick;
+}
 const WAIT = 7000; // 鳴らしてから、相手を待つ時間
 const CLOSE = 4; // いっしょに始められる近さ
 const JOIN = 6; // 途中から入れる近さ
@@ -114,7 +162,6 @@ const HEAR = 11; // 聞こえる遠さ
 const LEAD = 700; // 2人そろってから曲が始まるまで
 const AHEAD = 0.35; // 音を前もって予約しておく秒数
 const NOTES = 28;
-const HUES = ['#ffd97a', '#ff8fa8', '#8fdcff', '#a8f0b0', '#e2b0ff'];
 
 function noteTexture() {
   const cv = document.createElement('canvas');
@@ -143,7 +190,7 @@ function noteTexture() {
 }
 
 export class Band {
-  // app = { onstart(band), onend(band) }
+  // app = { onstart(band), onend(band), onrole(band, 人): 受けもちが変わった }
   constructor(scene, audio, app) {
     Object.assign(this, { audio, app, bands: [], recent: new Map(), next: 0 });
     const map = noteTexture();
@@ -169,12 +216,15 @@ export class Band {
   }
   // だれかが楽器を鳴らした。hush はそのおもちゃだけの音を止める関数
   play(key, p, item, at, now, hush) {
-    const me = { p, item, part: PARTS[item], at, hush };
+    const me = { p, item, at, hush };
     this.of(key)?.members.delete(key);
     for (const [k, r] of this.recent) if (at - r.at > WAIT || !r.p.root.parent) this.recent.delete(k);
     this.recent.set(key, me);
     const on = this.around(p, now);
-    if (on) return this.#add(on, key, me);
+    if (on) {
+      this.#add(on, key, me);
+      return this.#cast(on);
+    }
     // もう歩きだした人や、別のしぐさをしている人は、数えない
     const all = [...this.recent].filter(([k, r]) => k === key || (!this.of(k) && near(r.p, p) < CLOSE && r.p.speed < 0.3 && (!r.p.act || r.p.act.kind === 'toy')));
     if (all.length < 2) return;
@@ -188,6 +238,7 @@ export class Band {
     if (now > b.end - 1500) return;
     this.bands.push(b);
     for (const [k, r] of all) this.#add(b, k, r);
+    this.#cast(b);
     this.app.onstart(b);
   }
   #add(b, key, m) {
@@ -196,16 +247,30 @@ export class Band {
     if (m.p.act?.kind !== 'toy') m.p.play('toy', m.item, m.p.heading);
     b.members.set(key, m);
   }
+  // パートを分けなおす。人の出入りのたびに。始めた時刻の順なので、どの画面でも同じ分け方になる
+  #cast(b) {
+    const L = [...b.members.values()].sort((x, y) => x.at - y.at);
+    if (!L.length) return;
+    const n = {};
+    arrange(L.map((m) => PARTS[m.item][1])).forEach((role, i) => {
+      const old = L[i].role;
+      L[i].role = role;
+      L[i].nth = n[role] = (n[role] ?? -1) + 1;
+      if (old && old !== role) this.app.onrole(b, L[i]);
+    });
+  }
   // ear=聞いている人(いなければ null) mine=自分の key
   update(dt, now, ear, mine) {
     let [best, vol] = [null, 0];
     for (const b of [...this.bands]) {
+      const { size } = b.members;
       for (const [key, m] of b.members) {
         const { p } = m;
         if (p.speed > 0.3 && p.act?.kind === 'toy') p.stopAct();
         if (!p.root.parent || p.act?.kind !== 'toy') b.members.delete(key);
         else p.act.dur = Math.max(p.act.dur, p.act.t + 1); // 曲が終わるまで鳴らしつづける
       }
+      if (b.members.size && b.members.size !== size) this.#cast(b);
       if (now >= b.end || !b.members.size) {
         this.bands.splice(this.bands.indexOf(b), 1);
         if (now >= b.end) {
@@ -223,7 +288,7 @@ export class Band {
       if (beat > b.beat && beat >= 0) {
         b.beat = beat;
         const each = Math.min(0.75, 4 / b.members.size);
-        for (const { p } of b.members.values()) if (Math.random() < each) this.#note(p);
+        for (const m of b.members.values()) if (Math.random() < each) this.#note(m);
       }
     }
     this.audio.duck(vol > 0.12);
@@ -239,11 +304,11 @@ export class Band {
       n.s.material.rotation = Math.sin(n.t * 4 + n.a) * 0.25;
     }
   }
-  #note(p) {
+  #note({ p, role }) {
     const n = this.notes[this.next++ % NOTES];
     const a = Math.random() * Math.PI * 2;
     Object.assign(n, { t: 0, a, x: p.x + Math.sin(a) * 0.45, y: 1.05 + Math.random() * 0.25, z: p.z + Math.cos(a) * 0.45 });
-    n.s.material.color.set(HUES[this.next % HUES.length]);
+    n.s.material.color.set(HUE[role]);
     n.s.visible = true;
   }
   // 曲のうち、これから AHEAD 秒ぶんの音を予約する
@@ -254,13 +319,19 @@ export class Band {
     if (to <= from) return;
     b.done = to;
     if (vol <= 0.02) return;
-    const count = {};
-    for (const { part } of b.members.values()) count[part] = (count[part] || 0) + 1;
-    // 伴奏とメロディは、いつもうっすら聞こえる。メロディの楽器がいなければ、はっきりと
-    const layers = { base: 0.8, tune: MELODY.some((m) => count[m]) ? 0.4 : 1, ...count };
-    for (const [part, n] of Object.entries(layers)) {
-      const loud = vol * (part === 'base' || part === 'tune' ? n : 1 + 0.15 * Math.min(3, n - 1));
-      for (const e of b.song.parts[part]) {
+    // 鳴るのは、いま持っている楽器の、受けもったパートだけ。同じ音色で同じパートの人は、少し大きくして1つにまとめる
+    const layers = new Map();
+    for (const m of b.members.values()) {
+      const voice = PARTS[m.item][0];
+      const id = `${m.role}/${voice}/${m.nth % 2}`;
+      const o = layers.get(id) || { m, voice, n: 0 };
+      o.n++;
+      layers.set(id, o);
+    }
+    const soft = Math.min(1, 1.5 / Math.sqrt(layers.size)); // 大人数でも、音が割れないように
+    for (const { m, voice, n } of layers.values()) {
+      const loud = vol * soft * 1.25 * (1 + 0.15 * Math.min(3, n - 1));
+      for (const e of line(b.song, m.role, voice, m.nth)) {
         if (e.at >= to) break;
         if (e.at >= from) this.audio.note(e.kind, e.f, Math.max(0, e.at - pos), e.len, e.v * loud);
       }

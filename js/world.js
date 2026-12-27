@@ -2,8 +2,10 @@ import * as THREE from '../vendor/three.min.js';
 import { Batch, G, clamp, dotMaterial, seeded } from './util.js';
 import { itemGeometry } from './items3d.js';
 import { moodAt } from './mood.js';
+import { SnowDay } from './snowday.js';
 import { R_STALL, Signs, Stalls, slotAngle } from './stalls.js';
 import { SIZE, TRUNK, Tree, dots, treeRadius } from './tree3d.js';
+import { outdoor, setCover, snowyGround, weatherAt } from './weather.js';
 
 // 広場は円形。中心にツリー、円周12等分の0番が入口、1番が掲示板、2〜11番が出店。
 const R_WALK = 11.25;
@@ -231,7 +233,7 @@ export function buildWorld(sparks) {
   const shopLight = new THREE.PointLight('#ffae5c', 16, 7, 1.5);
   scene.add(shopLight);
 
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(44, 44).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: groundTexture() }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(44, 44).rotateX(-Math.PI / 2), snowyGround(new THREE.MeshBasicMaterial({ map: groundTexture() })));
   scene.add(ground);
   const far = new THREE.Mesh(new THREE.RingGeometry(21.5, 90, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#8ea6d4' }));
   const farC = far.material.color.clone();
@@ -241,6 +243,9 @@ export function buildWorld(sparks) {
   const b = new Batch();
   const signs = new Signs();
   const stalls = new Stalls(scene, sparks, signs);
+  const snowday = new SnowDay(scene, sparks, signs);
+  solids.push(...snowday.solids);
+  stalls.guest = () => (snowday.cart.on ? snowday.cart.keeper : null);
 
   // 入口の門
   const gate = at(0, 12.4);
@@ -325,7 +330,7 @@ export function buildWorld(sparks) {
   b.add(G.cyl(1.2, 1.2, 0.2, 20), '#ffe7a8', 0, 12, 2.5, { r: [Math.PI / 2, 0, 0], k: 1.4 });
   for (const x of [-1.2, 1.2]) b.add(G.box(0.8, 2.4, 0.2), '#ffc766', x, 7, 2.5, { k: 1.4 });
   b.at();
-  scene.add(b.mesh());
+  scene.add(b.mesh(outdoor));
 
   // ツリーと電飾。線の先は、店と店のあいだのもみの木(店の正面に立ったとき、線が画面のまんなかを横切らないように)
   const tree = new Tree(scene, Array.from({ length: 12 }, (_, i) => {
@@ -355,20 +360,21 @@ export function buildWorld(sparks) {
   scene.add(moonDisc);
 
   // 雪(頂点シェーダーだけで動かす)
-  const N = 1000;
+  const N = 2800;
   const seed = new Float32Array(N * 3).map(() => Math.random());
   const snowGeo = new THREE.BufferGeometry();
   snowGeo.setAttribute('position', new THREE.BufferAttribute(seed, 3));
   const snowMat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    uniforms: { t: { value: 0 }, c: { value: new THREE.Vector3() }, h: { value: 800 }, n: { value: 1 } },
-    vertexShader: `uniform float t; uniform float h; uniform float n; uniform vec3 c; varying float a;
+    uniforms: { t: { value: 0 }, c: { value: new THREE.Vector3() }, h: { value: 800 }, n: { value: 1 }, f: { value: 0 } },
+    // n=ふだんの雪の量(雰囲気で変わる) f=雪の天気のとき1。粒が大きく、たくさんになる
+    vertexShader: `uniform float t; uniform float h; uniform float n; uniform float f; uniform vec3 c; varying float a;
       void main(){ vec3 b = vec3(26.0, 13.0, 26.0); vec3 q = position * b;
-      q.y -= t * (0.55 + fract(position.x * 17.0) * 0.5); q.x += sin(t * 0.6 + position.z * 40.0) * 0.6; q.z += cos(t * 0.5 + position.x * 40.0) * 0.5;
+      q.y -= t * (0.55 + fract(position.x * 17.0) * 0.7); q.x += sin(t * 0.6 + position.z * 40.0) * 0.6; q.z += cos(t * 0.5 + position.x * 40.0) * 0.5;
       q = mod(q - c, b) - b * 0.5 + c; q.y = max(q.y, 0.0);
       vec4 p = modelViewMatrix * vec4(q, 1.0); gl_Position = projectionMatrix * p; a = smoothstep(0.6, 2.5, -p.z);
-      gl_PointSize = min(14.0, step(fract(position.x * 91.0), n * 0.6) * (0.75 + n * 0.25) * (0.035 + fract(position.y * 31.0) * 0.045) * h * projectionMatrix[1][1] * 0.5 / max(0.1, -p.z)); }`,
+      gl_PointSize = min(16.0, step(fract(position.x * 91.0), max(n * 0.13, f)) * (0.75 + n * 0.25 + f * 0.45) * (0.035 + fract(position.y * 31.0) * 0.045) * h * projectionMatrix[1][1] * 0.5 / max(0.1, -p.z)); }`,
     fragmentShader: `varying float a; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(0.95, 0.97, 1.0, a * 0.85 * smoothstep(1.0, 0.4, d)); }`,
   });
   const snow = new THREE.Points(snowGeo, snowMat);
@@ -376,13 +382,16 @@ export function buildWorld(sparks) {
   scene.add(snow);
 
   const brd = at(1, 10.6);
-  const spots = [...stalls.spots, { ...brd, r: 1.9, kind: 'board' }];
+  const spots = [...stalls.spots, ...snowday.spots, { ...brd, r: 1.9, kind: 'board' }];
   const tint = new THREE.Color();
+  const snowSky = new THREE.Color(1.5, 1.35, 1.3);
+  const snowFog = new THREE.Color('#5a6899');
   const classic = new THREE.Color('#ffc98a');
 
   return {
     tree,
     stalls,
+    snowday,
     scene,
     spots,
     boardAt: at(1, 12.5),
@@ -391,6 +400,7 @@ export function buildWorld(sparks) {
       let best = null;
       let bd = 1;
       for (const s of spots) {
+        if (s.off) continue; // 雪の日のものは、出ているときだけ
         const d = Math.hypot(s.x - x, s.z - z) / s.r;
         if (d < bd) [bd, best] = [d, s];
       }
@@ -405,7 +415,10 @@ export function buildWorld(sparks) {
       const m = moodAt(now);
       tree.update(dt, t, m);
       const k = m.k * m.k * (3 - 2 * m.k);
-      skyMat.color.lerpColors(m.a.skyC, m.b.skyC, k);
+      const w = weatherAt(now);
+      setCover(w.cover);
+      snowday.update(dt, w);
+      skyMat.color.lerpColors(m.a.skyC, m.b.skyC, k).lerp(snowSky, w.fall * 0.5);
       aurora.material.uniforms.t.value = t;
       aurora.material.uniforms.k.value = m.a.aurora + (m.b.aurora - m.a.aurora) * k;
       aurora.visible = aurora.material.uniforms.k.value > 0.004;
@@ -413,8 +426,11 @@ export function buildWorld(sparks) {
       const c = tree.light.color;
       tint.setRGB(1 + (c.r / classic.r - 1) * 0.3, 1 + (c.g / classic.g - 1) * 0.3, 1 + (c.b / classic.b - 1) * 0.3);
       ground.material.color.copy(tint);
-      far.material.color.copy(farC).multiply(tint);
-      scene.fog.color.copy(fogC).multiply(skyMat.color);
+      far.material.color.copy(farC).multiply(tint).multiplyScalar(1 + w.cover * 0.25);
+      scene.fog.color.copy(fogC).multiply(skyMat.color).lerp(snowFog, w.fall * 0.5);
+      scene.fog.near = 24 - w.fall * 13;
+      scene.fog.far = 62 - w.fall * 14;
+      snowMat.uniforms.f.value = w.fall;
       snowMat.uniforms.t.value = t;
       snowMat.uniforms.n.value = m.a.snow + (m.b.snow - m.a.snow) * k;
       snowMat.uniforms.c.value.copy(camera.position);

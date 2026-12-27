@@ -1,4 +1,4 @@
-import { ITEM, ITEMS } from './data.js';
+import { ITEM, ITEMS, kept } from './data.js';
 import { nameOf, t } from './i18n.js';
 import { closeSheet, h, setBody, sheet, toast } from './ui.js';
 
@@ -6,7 +6,8 @@ import { closeSheet, h, setBody, sheet, toast } from './ui.js';
 // 流れ: さそう(ask) → 応じる(open) → お互いに1つ出す → 両方が「この組み合わせでOK」→ done。
 // done になるまで手もちは動かない。途中で通信が切れても、次に入室したときに続きを受け取れる(resume)。
 //
-// app = { net(), state(), save(), canGive(id), swap(give, get, otherUid), icons, busy() }
+// app = { net(), state(), save(), canGive(id), swap(give, get, otherUid), icons, busy(): さそわれても、いまは応じられない }
+const fair = (id) => !!ITEM[id] && !kept(id); // 交換に出してよい物か。改造された相手から、ほかの物が届いてもことわる
 export class Trader {
   constructor(app) {
     this.app = app;
@@ -77,8 +78,8 @@ export class Trader {
   #changed(now, d) {
     if (!d || d.st === 'no') return this.#finish(t(now.opened ? 'tradeQuit' : now.side === 'a' ? 'tradeDeclined' : 'tradeWithdrawn', now.name));
     if (d.st === 'busy') {
-      this.app.net().dropTrade(now.id);
-      return this.#finish(t('tradeBusy', now.name));
+      this.#finish(t('tradeBusy', now.name)); // 先に見るのをやめる(消した知らせを「ことわられた」と取りちがえないように)
+      return void this.app.net().dropTrade(now.id);
     }
     now.data = d;
     const [mine, theirs] = now.side === 'a' ? [d.pa || {}, d.pb || {}] : [d.pb || {}, d.pa || {}];
@@ -94,7 +95,7 @@ export class Trader {
     }
     if (d.st !== 'open') return;
     now.opened = true;
-    const pair = d.pa?.o && d.pb?.o ? `${d.pa.o}|${d.pb.o}` : null;
+    const pair = fair(d.pa?.o) && fair(d.pb?.o) ? `${d.pa.o}|${d.pb.o}` : null;
     if (pair && d.pa.ok === pair && d.pb.ok === pair) {
       // 成立の記録はさそった側が書く。向こうが書けないときのために、少し待ってこちらも書く
       setTimeout(() => this.now === now && this.app.net().setTrade(now.id, { st: 'done' }).catch(() => {}), now.side === 'a' ? 0 : 1500);
@@ -107,7 +108,7 @@ export class Trader {
     const me = now.side === 'a' ? 'pa' : 'pb';
     const net = this.app.net();
     const fail = () => toast({ title: t('sendFail') });
-    const slot = (label, id) => h('div', { class: `offer ${id ? '' : 'none'}` }, h('small', {}, label), ITEM[id] ? h('img', { src: icons[id], alt: '' }) : h('span', { class: 'blank' }, '?'), h('b', {}, ITEM[id] ? nameOf(ITEM[id]) : t('choosing')));
+    const slot = (label, id) => h('div', { class: `offer ${id ? '' : 'none'}` }, h('small', {}, label), fair(id) ? h('img', { src: icons[id], alt: '' }) : h('span', { class: 'blank' }, '?'), h('b', {}, fair(id) ? nameOf(ITEM[id]) : t('choosing')));
     const list = ITEMS.filter((i) => canGive(i.id) > 0);
     const ready = pair && mine.ok === pair;
     setBody(now.box,
@@ -130,7 +131,7 @@ export class Trader {
     const net = this.app.net();
     if (s.trade?.id !== id) return; // 受け取りずみ
     s.trade = null;
-    if (ITEM[give] && ITEM[get]) this.app.swap(give, get, uid);
+    if (fair(give) && fair(get)) this.app.swap(give, get, uid);
     this.app.save();
     const me = side === 'a' ? 'pa' : 'pb';
     net.setTrade(id, { [`${me}/got`]: true })

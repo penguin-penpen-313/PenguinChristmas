@@ -1,5 +1,5 @@
 import { ITEMS, LUCKY, MARKET, STALLS } from './data.js';
-import { seeded } from './util.js';
+import { hash, seeded } from './util.js';
 
 // 出店のならび。サーバーの時計だけで決まるので、通信しなくても全員に同じ店が同じ場所に出る。
 
@@ -18,6 +18,32 @@ function draw(kind, n, round, salt) {
   return out;
 }
 
+// その店が、この区切りの中で何回目に来たか(0から)。同じ店がまた来たときに、品ぞろえをずらすため
+const BLOCK = 60;
+const open = (s, r) => draw(s.kind, MARKET.pick[s.kind], r, 13 + Object.keys(MARKET.pick).indexOf(s.kind) * 101).includes(s.id);
+function visits(s, round) {
+  let n = 0;
+  for (let r = round - (round % BLOCK); r < round; r++) if (open(s, r)) n++;
+  return n;
+}
+// 棚の品物。店ごとに品物を混ぜた列を作っておき、来るたびに続きの show 個をならべる。
+// だから、来るたびに顔ぶれが変わり、何回か通えば全部に出会える
+function shelf(s, round) {
+  const goods = ITEMS.filter((i) => i.shop === s.id && i.price).map((i) => i.id);
+  const line = shuffle(goods, seeded(hash(`${s.id}:${Math.floor(round / BLOCK)}`)));
+  const pickFrom = (at) => {
+    const now = new Set(line.map((_, k) => line[(at + k) % line.length]).slice(0, MARKET.show));
+    return goods.filter((id) => now.has(id));
+  };
+  const n = visits(s, round);
+  const now = pickFrom(n * MARKET.show);
+  if (n || !goods.length) return now;
+  // 列を混ぜなおした直後だけは、たまたま前回と同じ顔ぶれにならないか確かめる
+  let r = round - (round % BLOCK) - 1;
+  while (!open(s, r)) r--;
+  return shelf(s, r).join() === now.join() ? pickFrom(1) : now;
+}
+
 // { round, ids: 時計まわりに10軒, stock: 店ごとの品ぞろえ, left: 入れかえまでの秒数 }
 let last = null;
 export function marketAt(now) {
@@ -27,17 +53,8 @@ export function marketAt(now) {
   return { ...last, left: MARKET.every - (sec - round * MARKET.every) };
 }
 export function plan(round) {
-  const { pick, show } = MARKET;
-  const ids = shuffle(Object.entries(pick).flatMap(([kind, n], i) => draw(kind, n, round, 13 + i * 101)), seeded(round * 31 + 7));
-  const rnd = seeded(round * 17 + 3);
-  const stock = {};
-  // 品数の多い店は、その回に並ぶ物もランダムに
-  for (const s of STALLS) {
-    const goods = ITEMS.filter((i) => i.shop === s.id && i.price).map((i) => i.id);
-    const some = shuffle(goods, rnd).slice(0, show);
-    if (ids.includes(s.id)) stock[s.id] = goods.filter((id) => some.includes(id));
-  }
-  return { round, ids, stock };
+  const ids = shuffle(Object.entries(MARKET.pick).flatMap(([kind, n], i) => draw(kind, n, round, 13 + i * 101)), seeded(round * 31 + 7));
+  return { round, ids, stock: Object.fromEntries(STALLS.filter((s) => ids.includes(s.id)).map((s) => [s.id, shelf(s, round)])) };
 }
 
 // にぎわいの店。いま出ている店の中から、LUCKY.every 秒ごとに1軒

@@ -910,8 +910,8 @@ export class Striker extends Stage {
         b.add(itemGeometry(id), null, 0.93, y - 0.13, 0, { s: 0.32, r: [0, -0.3, 0] });
       }
     }
-    b.add(G.cyl(0.13, 0.13, 0.09, 16), '#e0283c', 0.05, 0.05, 0.3);
-    b.add(G.box(0.5, 0.05, 0.1), '#8a5a30', 0.25, 0.03, 0.25, { r: [0, 0.4, 0] });
+    b.add(G.cyl(0.2, 0.2, 0.09, 18), '#e0283c', 0.08, 0.05, 0.4);
+    b.add(G.box(0.5, 0.05, 0.1), '#8a5a30', 0.27, 0.03, 0.29, { r: [0, 0.5, 0] });
     this.scene.add(b.mesh());
     this.bell = new THREE.Mesh(itemGeometry('glocke'), paint);
     this.bell.scale.setScalar(0.42);
@@ -921,14 +921,12 @@ export class Striker extends Stage {
     this.scene.add(this.puck);
     this.me = new Penguin(sp);
     this.me.place(-0.62, 0.3, PI / 2);
-    this.me.setEquip({ h: eq.h, n: eq.n });
+    this.me.setEquip({ ...eq, d: undefined });
     this.scene.add(this.me.root);
     this.hammer = new THREE.Group();
     const h = new THREE.Mesh(itemGeometry('holzh'), paint);
     h.scale.setScalar(0.95);
-    h.rotation.y = 0.2;
     this.hammer.add(h);
-    this.hammer.position.set(-0.52, 0.36, 0.42);
     this.scene.add(this.hammer);
     this.meter = new Meter(this.scene, 1.55, V(0, 0.16, 0.95), 1);
     this.py = 0.2;
@@ -943,6 +941,7 @@ export class Striker extends Stage {
     const k = GAMES.lukas.swings - this.left;
     this.meter.reset(this.heavy ? rand(0.24, 0.32) : rand(0.32, 0.44), this.heavy ? 0.075 : 0.1, rand(1, 1.35) + k * 0.25);
     this.hammer.scale.setScalar(this.heavy ? 1.3 : 1);
+    this.hammer.position.set(this.heavy ? -0.84 : -0.68, this.heavy ? 0.44 : 0.36, 0.42); // 頭がちょうど台に当たる手の位置
     if (this.heavy) this.pop(V(-0.3, 1.5, 0.4), tr('hammerHeavy'));
   }
   resize(aspect) {
@@ -970,12 +969,12 @@ export class Striker extends Stage {
       if (this.swing > 0.3 && !this.rise) {
         this.rise = 0.001;
         this.sound?.('bonk');
-        this.burst(V(0.05, 0.12, 0.4), '#f7fbff', 14, 1.4);
+        this.burst(V(0.08, 0.12, 0.5), '#f7fbff', 14, 1.4);
       }
     }
     // ふりかぶって、下ろす
     const s = this.swing;
-    const a = !s ? 0.25 + Math.sin(this.t * 2) * 0.05 : s < 0.16 ? lerp(0.25, 1.0, s / 0.16) : s < 0.3 ? lerp(1.0, -1.25, (s - 0.16) / 0.14) : lerp(-1.25, 0.25, clamp((s - 0.75) / 0.5, 0, 1));
+    const a = !s ? 0.25 + Math.sin(this.t * 2) * 0.05 : s < 0.16 ? lerp(0.25, 1.0, s / 0.16) : s < 0.3 ? lerp(1.0, -1.6, (s - 0.16) / 0.14) : lerp(-1.6, 0.25, clamp((s - 0.75) / 0.5, 0, 1));
     this.hammer.rotation.z = a;
     this.me.fl.rotation.set(-1.5, 0, 0.5);
     if (this.rise) {
@@ -1033,6 +1032,8 @@ export class Striker extends Stage {
 
 // ==================== いたずら小人たたき ====================
 const HOLES = Array.from({ length: 9 }, (_, i) => ({ x: ((i % 3) - 1) * 0.66, z: (Math.floor(i / 3) - 1) * 0.6 }));
+const GRIP = 0.66; // ハンマーの柄の長さ
+const SWING = 0.24; // ひとふりの秒数
 const GNOMES = {
   red: { id: 'wichtel', hp: 1, k: 0, up: 1.25 },
   blue: { id: 'frech', hp: 1, k: 1, up: 0.85 },
@@ -1067,11 +1068,14 @@ export class GnomeWhack extends Stage {
     this.scene.add(b.mesh());
     this.gold = new THREE.MeshLambertMaterial({ color: '#ffc93c', emissive: '#7a5200' });
     this.bucket = new Batch().add(G.cyl(0.36, 0.42, 0.42, 16), '#8fa3b5', 0, 0.86, 0, { k: 1.1 }).add(G.tor(0.42, 0.03, 5, 18), '#dfe6ee', 0, 0.66, 0, flat).add(G.tor(0.3, 0.02, 5, 14, PI), '#dfe6ee', 0, 1.0, 0).geometry();
+    // ハンマー。原点は手もとで、頭は奥(-z)。ふり下ろすと、頭の平らな面が下を向く
     const m = new Batch();
-    m.add(G.cyl(0.13, 0.13, 0.36, 16), '#ff6a7a', 0, 0, 0, { r: [0, 0, PI / 2] });
-    for (const x of [-0.15, 0.15]) m.add(G.cyl(0.137, 0.137, 0.05, 16), '#ffd34d', x, 0, 0, { r: [0, 0, PI / 2] });
-    m.add(G.cyl(0.028, 0.032, 0.6, 8), '#d2a066', 0, 0, 0.36, flat);
+    m.add(G.cyl(0.13, 0.13, 0.34, 18), '#ff6a7a', 0, 0, -GRIP);
+    for (const y of [-0.14, 0.14]) m.add(G.cyl(0.138, 0.138, 0.05, 18), '#ffd34d', 0, y, -GRIP);
+    m.add(G.cyl(0.028, 0.034, GRIP, 8), '#d2a066', 0, 0, -GRIP / 2, flat);
+    m.add(G.sph(0.045, 8, 6), '#8a5a30', 0, 0, 0);
     this.mallet = m.mesh();
+    this.mallet.rotation.order = 'YXZ';
     this.scene.add(this.mallet);
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.35, 34).rotateX(-PI / 2), basic('#fff3b0', { opacity: 0.9, depthTest: false }));
     this.ring.visible = !touch;
@@ -1081,6 +1085,7 @@ export class GnomeWhack extends Stage {
     this.cur = { x: 0, z: 0 };
     this.at = 4;
     this.swing = 0;
+    this.hitY = 0.5;
     this.up1 = new Array(9).fill(null);
     this.next = 0.5;
     this.out = [];
@@ -1106,7 +1111,27 @@ export class GnomeWhack extends Stage {
     const quick = 1 - 0.3 * (1 - this.time / this.total);
     this.up1[i] = { kind, s, g, size, hp: hp ?? s.hp, t: 0, stay: s.up * quick * rand(0.85, 1.2), i, hurt: 0 };
   }
+  // 画面に見えている小人の体をさわったら、その小人。背の高い大物の頭をたたいても、うしろの煙突にはならない。
+  // どの体でもなければ、いちばん近い煙突
   #aim(x, y) {
+    const wide = this.camera.aspect;
+    const see = (px, py, pz) => {
+      const v = V(px, py, pz).project(this.camera);
+      return [v.x * wide, v.y];
+    };
+    let [best, near] = [null, 1];
+    this.up1.forEach((q, i) => {
+      if (!q || q.beaten) return;
+      const h = HOLES[i];
+      const top = q.g.position.y + q.size * 0.78;
+      const [ax, ay] = see(h.x, 0.45, h.z);
+      const [bx, by] = see(h.x, Math.max(0.5, top), h.z);
+      const reach = (see(h.x + q.size * 0.5, top, h.z)[0] - bx) * (q.kind === 'boss' ? 1.25 : 1);
+      const k = clamp(((x * wide - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2 || 1), 0, 1);
+      const d = Math.hypot(x * wide - ax - (bx - ax) * k, y - ay - (by - ay) * k) / reach;
+      if (d < near) [best, near] = [i, d];
+    });
+    if (best !== null) return best;
     const p = this.hitPlane(x, y, this.plane);
     if (!p) return null;
     const i = HOLES.map((h, k) => [Math.hypot(h.x - p.x, h.z - p.z), k]).sort((a, b) => a[0] - b[0])[0];
@@ -1138,19 +1163,21 @@ export class GnomeWhack extends Stage {
     this.#whack();
   }
   #whack() {
-    if (this.time <= 0 || this.swing > 0.12) return;
-    this.swing = 0.24;
+    if (this.time <= 0 || this.swing > SWING - 0.03) return; // 連打は、1つも落とさない
+    this.swing = SWING;
     this.hitAt = this.at;
     const q = this.up1[this.at];
     const h = HOLES[this.at];
-    const at = V(h.x, 0.75, h.z);
-    if (!q || q.gone || q.t < 0.05) {
+    const up = q && !q.beaten && q.t >= 0.05 && !(q.sink > 0.45); // 引っこみはじめでも、頭が見えていれば当たり
+    this.hitY = up ? q.g.position.y + q.size * 0.86 : 0.48;
+    const at = V(h.x, up ? this.hitY : 0.75, h.z);
+    if (!up) {
       this.sound?.('miss');
       return;
     }
     const g = GAMES.wichtel;
     if (q.kind === 'santa') {
-      q.gone = true;
+      q.gone = q.beaten = true;
       this.coins = Math.max(0, this.coins - g.santa);
       this.pop(at, tr('gnomeSanta', g.santa));
       this.sound?.('miss');
@@ -1161,9 +1188,11 @@ export class GnomeWhack extends Stage {
     this.sound?.('bonk');
     if (q.kind === 'boss') {
       this.bossHp = q.hp;
-      this.hearts.set(Math.ceil(q.hp / 3));
+      this.hearts.set(q.hp);
+      q.stay = Math.min(q.stay + 0.12, 2.4); // たたかれると、少しふらつく
+      if (q.hp > 0) this.pop(at.clone().add(V(q.hp % 2 ? 0.42 : -0.42, -0.1, 0)), tr('gnomeLeft', q.hp));
       if (q.hp <= 0) {
-        q.gone = true;
+        q.gone = q.beaten = true;
         this.gain(at, g.boss, 3);
         this.burst(at, ['#ffd97a', '#ff6a55', '#7fd4ff'], 34, 2.4);
         this.sound?.('win');
@@ -1183,7 +1212,7 @@ export class GnomeWhack extends Stage {
       this.pop(at, tr('gnomeBucket'));
       return;
     }
-    q.gone = true;
+    q.gone = q.beaten = true;
     this.gain(at, q.kind === 'gold' ? g.gold : g.coins[q.s.k], q.kind === 'gold' ? 3 : q.s.hp);
     this.burst(at, q.kind === 'gold' ? '#ffe08a' : ['#fff3c8', '#ff8fa8'], q.kind === 'gold' ? 18 : 8, 1.4);
   }
@@ -1195,7 +1224,8 @@ export class GnomeWhack extends Stage {
     this.next -= dt;
     const live = this.time > 0.3;
     if (live && !this.hearts && this.time < this.bossAt) {
-      this.hearts = new Hearts(this.scene, 3);
+      this.hearts = new Hearts(this.scene, GNOMES.boss.hp);
+      this.hearts.g.scale.setScalar(0.95);
       this.bossHp = GNOMES.boss.hp;
       this.pop(V(0, 0.9, -0.2), tr('gnomeBoss'));
       this.sound?.('boss');
@@ -1238,10 +1268,14 @@ export class GnomeWhack extends Stage {
     }
     this.out = this.out.filter((o) => o.t <= 1.2);
     const h = HOLES[this.swing > 0 ? this.hitAt : this.at];
-    const s = this.swing > 0 ? Math.sin((this.swing / 0.24) * PI) : 0;
+    // すばやく下ろして、ゆっくり上げる。s=1 で頭の平らな面が当たる
+    const f = SWING - this.swing;
+    const s = this.swing <= 0 ? 0 : f < 0.045 ? 0.4 + (f / 0.045) * 0.6 : 1 - ((f - 0.045) / (SWING - 0.045)) ** 2;
+    const turn = 0.38;
+    const high = lerp(this.hitY + 0.34, this.hitY + 0.03, s);
     this.mallet.visible = this.swing > 0 || this.ring.visible;
-    this.mallet.position.set(h.x + 0.05, 1.15 - s * 0.36, h.z + 0.2);
-    this.mallet.rotation.set(-0.75 + s * 1.05, 0.15, 0);
+    this.mallet.position.set(h.x + Math.sin(turn) * GRIP + (1 - s) * 0.16, high, h.z + Math.cos(turn) * GRIP + (1 - s) * 0.08);
+    this.mallet.rotation.set((1 - s) * 0.95, turn, 0);
     this.ring.position.set(h.x, 0.5, h.z);
     if (this.time <= 0) this.end = (this.end ?? 0.7) - dt;
     if (this.end < 0) this.done = true;

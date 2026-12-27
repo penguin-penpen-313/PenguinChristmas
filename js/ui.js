@@ -62,6 +62,8 @@ export function toast({ title, text, img, button, onclick, ms = 3200 }) {
 
 let current = null;
 export const sheetOpen = () => !!current;
+// ひらいたまま、しばらく見えなくする(花火のあいだ)
+export const hideSheet = (on) => current && (current.el.hidden = on);
 export function closeSheet() {
   if (!current) return;
   const c = current;
