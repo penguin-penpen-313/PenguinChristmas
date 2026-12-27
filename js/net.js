@@ -190,6 +190,7 @@ class FireNet extends Base {
       this.slot = id;
       this.lastWrite = performance.now();
       this.#listen();
+      if (this.pending) this.#schedule(); // 入りなおしているあいだに変わった分
       return;
     }
     if (last) throw last;

@@ -2,7 +2,7 @@
 // 品物は、ここの ITEMS と、v1.1 で増えた分の items4.js。
 import { NEW_ITEMS } from './items4.js';
 
-export const VERSION = '1.1.1'; // タイトル画面の右下に出る
+export const VERSION = '1.1.2'; // タイトル画面の右下に出る
 export const START_COINS = 20;
 export const START_GIFTS = ['stroh', 'kugel', 'kugelb', 'bommel', 'stange']; // 入場したときに1つもらえる飾り
 export const MAX_PLAYERS = 20;
@@ -336,7 +336,9 @@ export const TREE = { spots: 400, each: 200, total: 200, text: 60, low: 3, high:
 export const treeHeight = (n) => TREE.low + (TREE.high - TREE.low) * Math.min(1, n / TREE.full) ** 0.6;
 
 // おしゃべり: 1回の文字数(database.rules.json の say の数字も同じにする)、つぎに話せるまでの秒数
-export const CHAT = { text: 30, wait: 1 };
+// おしゃべり。text=文字数 wait=つぎを送れるまでの秒数 log=記録を残す秒数 keep=残す数
+export const CHAT = { text: 30, wait: 1, log: 180, keep: 40 };
+export const DOZE = 30; // この秒数さわらないと、立ったまま寝る
 
 // ツリーの雰囲気が変わる間隔(秒)、色がうつりかわるのにかける時間、出店の入れかえからずらす時間。中身は mood.js
 export const MOOD = { every: 900, blend: 90, shift: 450 };

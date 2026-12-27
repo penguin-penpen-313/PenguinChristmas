@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.min.js';
 import { CHAT } from './data.js';
-import { t } from './i18n.js';
+import { lang, t } from './i18n.js';
 import { h } from './ui.js';
 import { clamp } from './util.js';
 
@@ -110,10 +110,52 @@ export class Says {
   }
 }
 
-// 書きこむ欄。send(文) は、送れたら null、止めたらその理由を返す。
+// おしゃべりの記録。届いた言葉を、この端末の中だけに覚えておく(サーバーには残さないので、通信も保存もふえない)。
+// 3分たつか、40をこえると、古い物から消える。画面に入りきらない分は、上にかくれる
+export class Log {
+  constructor() {
+    this.list = []; // { id, uid, name, text, at, mine }
+    this.el = h('div', { class: 'chatlog', role: 'log', 'aria-live': 'off', 'aria-label': t('chatLog') });
+  }
+  // at=話した時刻(サーバーの時計)。同じ言葉が2回届いても、1つだけ残す
+  add({ uid, name, text, at, mine = false }, now) {
+    const id = `${uid}:${at}`;
+    const when = Math.min(Number(at) || now, now);
+    if (now - when > CHAT.log * 1000 || this.list.some((m) => m.id === id)) return;
+    this.list.push({ id, uid, name, text, at: when, mine });
+    this.list.sort((a, b) => a.at - b.at);
+    this.list.splice(0, this.list.length - CHAT.keep);
+    this.#draw();
+  }
+  // 古くなった分を消す。1秒に1回呼ぶ
+  prune(now) {
+    const n = this.list.length;
+    this.list = this.list.filter((m) => now - m.at <= CHAT.log * 1000);
+    if (this.list.length !== n) this.#draw();
+  }
+  // 送れなかった言葉を取り消す
+  drop(uid, at) {
+    this.list = this.list.filter((m) => m.id !== `${uid}:${at}`);
+    this.#draw();
+  }
+  clear() {
+    this.list = [];
+    this.#draw();
+  }
+  #draw() {
+    const clock = (at) => new Date(at).toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit' });
+    this.el.setAttribute('aria-label', t('chatLog'));
+    this.el.replaceChildren(...this.list.map((m, i) => {
+      const same = this.list[i - 1]?.uid === m.uid; // 続けて話しているあいだは、名前を1回だけ
+      return h('div', { class: `line${m.mine ? ' mine' : ''}${same ? ' same' : ''}` }, !m.mine && !same && h('b', {}, m.name), h('p', {}, m.text), h('small', {}, clock(m.at)));
+    }));
+  }
+}
+
+// 書きこむ欄。log は上に出す記録。send(文) は、送れたら null、止めたらその理由を返す。
 // touch=true(スマホ)では、送ったあとも開いたままにして、続けて書ける
 // typing(on) は、書きはじめた・やめたの合図
-export function chatBox({ send, onclose, touch, typing }) {
+export function chatBox({ log, send, onclose, touch, typing }) {
   let on = false;
   let key = performance.now(); // さいごに書いた時刻
   let sent = -1e9;
@@ -175,7 +217,7 @@ export function chatBox({ send, onclose, touch, typing }) {
   const el = h('form', { class: 'chat', onsubmit: (e) => {
     e.preventDefault();
     go();
-  } }, left, h('div', {}, input, h('button', { class: 'btn small', type: 'submit', onmousedown: keep }, t('send')), h('button', { class: 'close', type: 'button', 'aria-label': t('close'), onmousedown: keep, onclick: close }, '×')));
+  } }, log.el, left, h('div', { class: 'write' }, input, h('button', { class: 'btn small', type: 'submit', onmousedown: keep }, t('send')), h('button', { class: 'close', type: 'button', 'aria-label': t('close'), onmousedown: keep, onclick: close }, '×')));
   note();
   vv?.addEventListener('resize', fit);
   vv?.addEventListener('scroll', fit);

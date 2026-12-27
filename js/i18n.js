@@ -74,7 +74,7 @@ const TEXT = {
   lost: ['接続が切れました', 'Connection lost', 'Verbindung unterbrochen'],
   lostText: ['「つづきから遊ぶ」でもどれます。', 'Press "Continue" to come back.', 'Mit „Weiterspielen“ kommst du zurück.'],
   hello: ['ようこそ、クリスマスマーケットへ!', 'Welcome to the Christmas market!', 'Willkommen auf dem Weihnachtsmarkt!'],
-  helloText: [(m) => `まんなかのツリーを、雑貨とメッセージで好きなように飾ろう。飾りがふえるほど、木は大きく育ちます。出店は${m}分ごとに入れかわります。`, (m) => `Decorate the big tree any way you like, with goods and messages. The more it wears, the taller it grows. The stalls change every ${m} minutes.`, (m) => `Schmück den großen Baum, wie du magst, mit Schätzen und Nachrichten. Je mehr dranhängt, desto größer wird er. Alle ${m} Minuten wechseln die Stände.`],
+  helloText: ['まんなかのツリーを、雑貨とメッセージで飾ろう。', 'Decorate the big tree with goods and messages.', 'Schmück den großen Baum mit Schätzen und Nachrichten.'],
   startGift: [(n) => `入場のおみやげ: ${n}`, (n) => `A welcome gift: ${n}`, (n) => `Zur Begrüßung: ${n}`],
 
   // 遊んでいるあいだの表示
@@ -104,6 +104,7 @@ const TEXT = {
 
   // おしゃべり
   chat: ['おしゃべり', 'Chat', 'Chat'],
+  chatLog: ['さいきんのおしゃべり', 'Recent chat', 'Letzte Nachrichten'],
   chatHolder: [(n) => `${n}文字まで`, (n) => `Up to ${n} characters`, (n) => `Bis zu ${n} Zeichen`],
   chatWait: ['少し待ってから、もう一度どうぞ。', 'Please wait a moment.', 'Bitte kurz warten.'],
   chatFail: ['おしゃべりが届きませんでした', "Your message didn't get through", 'Deine Nachricht kam nicht an'],
@@ -130,7 +131,7 @@ const TEXT = {
   solo: ['おためしモード(ひとり)', 'Trial mode (solo)', 'Probemodus (allein)'],
   room: [(n, m) => `いま ${n}/${m}羽`, (n, m) => `${n}/${m} penguins here`, (n, m) => `${n}/${m} Pinguine hier`],
   leaveAsk: ['市場を出ますか?', 'Leave the market?', 'Den Markt verlassen?'],
-  leaveText: ['グッズとコインはこの端末に残ります。ツリーの飾りは光になって消え、次に来るときは手もとに戻っています。', 'Your goods and coins stay on this device. Your ornaments vanish from the tree in a shimmer of light and will be back in your bag next time.', 'Deine Schätze und Münzen bleiben auf diesem Gerät. Dein Baumschmuck löst sich in Licht auf und ist beim nächsten Mal wieder in deiner Tasche.'],
+  leaveText: ['グッズとコインは、この端末に残ります。ツリーの飾りは手もとに戻ります。', 'Your goods and coins stay on this device. Your ornaments return to your bag.', 'Schätze und Münzen bleiben auf diesem Gerät. Dein Baumschmuck kommt zurück in deine Tasche.'],
   stay: ['まだ遊ぶ', 'Keep playing', 'Weiterspielen'],
   close: ['とじる', 'Close', 'Schließen'],
 
@@ -140,18 +141,15 @@ const TEXT = {
 
   // 来た人の知らせと、教会の鐘
   arrived: [(n) => `${n} が来ました!`, (n) => `${n} is here!`, (n) => `${n} ist da!`],
-  arrivedText: ['教会の鐘が、1回鳴りました。', 'The church bell rings once.', 'Die Kirchenglocke läutet einmal.'],
   someone: ['だれか', 'Someone', 'Jemand'],
   hourBell: [(h) => `${h}になりました`, (h) => `It's ${h}`, (h) => `Es ist ${h}`],
-  hourBellText: ['教会の鐘が、時を知らせています。', 'The church bell is ringing the hour.', 'Die Kirchenglocke schlägt die Stunde.'],
 
   // みんなでジャンプ・合奏
   // ツリーのそばでそろってとんだとき
   jumpAll: [(n) => `${n}羽でいっしょにジャンプ!`, (n) => `${n} penguins jumped together!`, (n) => `${n} Pinguine sind zusammen gehüpft!`],
-  jumpAllText: ['ツリーの雪が、ふわっと落ちました。', 'Snow came tumbling off the tree.', 'Da rieselt der Schnee vom Baum.'],
   // 合奏のパート
   roles: [{ drum: 'ドラム', bass: 'ベース', melody: 'メロディ', chorus: 'コーラス' }, { drum: 'drums', bass: 'bass', melody: 'melody', chorus: 'harmony' }, { drum: 'Rhythmus', bass: 'Bass', melody: 'Melodie', chorus: 'Begleitung' }],
-  bandText: [(r) => `あなたのパートは「${r}」。楽器がふえるほど、曲がそろいます。歩くと、ぬけられます。`, (r) => `Your part: ${r}. The more instruments join in, the fuller it sounds. Walk away to stop.`, (r) => `Dein Part: ${r}. Je mehr Instrumente, desto voller klingt es. Geh weiter, um aufzuhören.`],
+  bandText: [(r) => `パート: ${r}(歩くとぬけます)`, (r) => `Your part: ${r} (walk away to stop)`, (r) => `Dein Part: ${r} (Weitergehen beendet)`],
   bandRole: [(r) => `あなたのパートが「${r}」になりました`, (r) => `Your part is now: ${r}`, (r) => `Dein Part ist jetzt: ${r}`],
   bandAsk: ['となりで楽器を鳴らしています', 'Someone next to you is playing', 'Neben dir macht jemand Musik'],
   bandNow: [(s) => `合奏中: ${s}`, (s) => `Now playing: ${s}`, (s) => `Es spielt: ${s}`],
@@ -162,42 +160,36 @@ const TEXT = {
   market: ['出店', 'Stalls', 'Stände'],
   marketTitle: ['いまの出店', 'Stalls right now', 'Die Stände gerade'],
   marketNext: ['つぎの入れかえまで', 'Next change in', 'Nächster Wechsel in'],
-  marketInfo: ['店の種類も品ぞろえも、毎回ランダム。店をえらぶと、光が道案内をします。', 'Both the stalls and their wares are random each time. Pick one and a trail of light will lead you there.', 'Stände und Waren wechseln jedes Mal zufällig. Wähl einen Stand, dann zeigt dir ein Licht den Weg.'],
+  marketInfo: ['店をえらぶと、光が道案内をします。', 'Pick a stall and a trail of light will lead you there.', 'Wähl einen Stand, dann zeigt dir ein Licht den Weg.'],
   marketNew: ['出店が入れかわります!', 'The stalls are changing!', 'Die Stände wechseln!'],
-  marketNewText: [(l) => `あたらしく ${l.join('、')} がやってきます。`, (l) => `Coming up: ${l.join(', ')}.`, (l) => `Neu dabei: ${l.join(', ')}.`],
+  marketNewText: [(l) => l.join('、'), (l) => l.join(', '), (l) => l.join(', ')],
   stallGone: [(s) => `「${s}」は店じまいしました`, (s) => `${s} has packed up`, (s) => `„${s}“ hat zugemacht`],
-  stallGoneText: ['また別の時間に出てきます。', 'It will be back another time.', 'Der Stand kommt ein andermal wieder.'],
   stockUntil: ['この品ぞろえは、あと', 'These wares are here for another', 'Diese Auswahl gibt es noch'],
   kinds: [{ food: '食べもの', goods: '雑貨', play: '腕だめし', luck: '運だめし' }, { food: 'Food', goods: 'Goods', play: 'Game', luck: 'Luck' }, { food: 'Essen', goods: 'Waren', play: 'Spiel', luck: 'Glück' }],
 
   // ツリーの成長と雰囲気
   treeSize: [(m, n) => `ツリー ${m}m・飾り ${n}個`, (m, n) => `Tree ${m} m · ${s1(n, 'ornament', 'ornaments')}`, (m, n) => `Baum ${m} m · ${n}-mal geschmückt`],
   grew: [(m) => `ツリーが${m}mをこえました!`, (m) => `The tree is over ${m} m tall!`, (m) => `Der Baum ist über ${m} m hoch!`],
-  grewText: ['みんなの飾りで、また大きくなりました。', "It has grown again, thanks to everyone's ornaments.", 'Dank eurem Schmuck ist er wieder gewachsen.'],
-  grewBig: ['お祝いの花火をどうぞ。', 'Enjoy the fireworks!', 'Zur Feier gibt es ein Feuerwerk!'],
   moodNow: ['いまの雰囲気', 'Mood', 'Stimmung'],
   moodTo: [(m) => `ツリーが「${m}」に染まっていきます`, (m) => `The tree is turning to: ${m}`, (m) => `Der Baum wechselt zu: ${m}`],
 
   // 天気
   snowStart: ['雪が降りはじめました', "It's starting to snow", 'Es fängt an zu schneien'],
-  snowStartText: ['雪の日だけのそり屋が、門の近くに来ました。みんなで雪だるまも作れます。', 'The Snow-Day Sleigh has stopped by the gate, and you can all build a snowman together.', 'Der Schneeschlitten steht am Tor, und ihr könnt zusammen einen Schneemann bauen.'],
+  snowStartText: ['門の近くに、雪の日だけのそり屋が来ています。', 'The Snow-Day Sleigh is by the gate.', 'Der Schneeschlitten steht am Tor.'],
   snowNow: ['今日は雪の日です', "It's a snow day", 'Heute ist Schneetag'],
   cartUntil: ['雪がやむと、そり屋は帰ります。', 'The sleigh leaves when the snow stops.', 'Wenn es aufhört zu schneien, fährt der Schlitten weiter.'],
   cartGone: ['雪がやんで、そり屋が帰りました', 'The snow has stopped and the sleigh has left', 'Es schneit nicht mehr, der Schlitten ist weg'],
-  cartGoneText: ['つぎの雪の日に、また来ます。', 'It will be back on the next snow day.', 'Am nächsten Schneetag kommt er wieder.'],
   snowman: ['みんなの雪だるま', 'Our snowman', 'Unser Schneemann'],
   addSnow: [(n, all) => `雪をのせる ${n}/${all}`, (n, all) => `Add snow ${n}/${all}`, (n, all) => `Schnee drauf ${n}/${all}`],
   addSnowFail: ['雪がのせられませんでした', "Couldn't add the snow", 'Der Schnee hat nicht gehalten'],
   manDone: ['雪だるまができました!', 'The snowman is finished!', 'Der Schneemann ist fertig!'],
-  manDoneText: ['雪がとけるまで、広場にいます。', 'It will stay until the snow melts.', 'Er bleibt, bis der Schnee taut.'],
   manThanks: ['雪だるまを手伝ったお礼です', 'A thank-you for helping with the snowman', 'Ein Dankeschön fürs Mitbauen'],
   manAt: ['雪の日に、みんなで雪だるまを完成させた記念', 'A keepsake for finishing the snowman together on a snow day', 'Ein Andenken, wenn ihr am Schneetag zusammen den Schneemann fertig baut'],
   snowEnd: ['雪がやみました', 'The snow has stopped', 'Es hat aufgehört zu schneien'],
-  snowEndText: ['つもった雪は、少しずつとけていきます。', 'What has settled will slowly melt away.', 'Der liegende Schnee taut langsam weg.'],
 
   // サンタとにぎわいの店
   santaCome: ['サンタのそりだ!', "It's Santa's sleigh!", 'Da ist der Weihnachtsmann!'],
-  santaText: ['屋根の上を1周します。落としたプレゼントを拾いにいこう。', "He's flying a lap over the rooftops. Go and pick up the presents he drops.", 'Er dreht eine Runde über den Dächern. Sammle die Geschenke ein, die er fallen lässt.'],
+  santaText: ['プレゼントを拾いにいこう。', 'Go and pick up the presents.', 'Sammle die Geschenke ein.'],
   santaCoins: [(n) => `プレゼントの中に ${n}L!`, (n) => `There was ${n}L in the present!`, (n) => `Im Geschenk waren ${n}L!`],
   santaAt: ['サンタのプレゼントに入っていることがある', "Sometimes inside Santa's presents", 'Manchmal in den Geschenken vom Weihnachtsmann'],
   festAt: [(m) => `ツリーが${m}mをこえているときに飾りつけた記念`, (m) => `A keepsake for decorating a tree over ${m} m tall`, (m) => `Ein Andenken, wenn du einen über ${m} m hohen Baum schmückst`],
@@ -205,12 +197,12 @@ const TEXT = {
   luckyNow: [(s, k) => `いまのにぎわい: ${s}(${k})`, (s, k) => `Busy now: ${s} (${k})`, (s, k) => `Gerade beliebt: ${s} (${k})`],
   luckyHalf: ['半額', 'half price', 'halber Preis'],
   luckyTwice: ['コイン2倍', 'double coins', 'doppelte Münzen'],
-  luckyHalfNow: ['にぎわい中につき、いまだけ半額!', 'Half price while the crowd is here!', 'Gerade beliebt: alles zum halben Preis!'],
-  luckyTwiceNow: ['にぎわい中につき、もらえるコインが2倍!', 'Double coins while the crowd is here!', 'Gerade beliebt: doppelte Münzen!'],
+  luckyHalfNow: ['いまだけ半額!', 'Half price right now!', 'Gerade alles zum halben Preis!'],
+  luckyTwiceNow: ['いまだけ、もらえるコインが2倍!', 'Double coins right now!', 'Gerade doppelte Münzen!'],
 
   // たくさん集めた記念
   honorTitle: [(n) => `${n}種類 達成!`, (n) => `${n} kinds collected!`, (n) => `${n} Schätze gesammelt!`],
-  honorText: [(who, n) => `${who}は、グッズを${n}種類集めました。市場から、記念の品をおくります。`, (who, n) => `${who} has collected ${n} different goods. The market would like to give you a keepsake.`, (who, n) => `${who} hat ${n} verschiedene Schätze gesammelt. Der Markt schenkt dir ein Andenken.`],
+  honorText: ['市場から、記念の品をおくります。', 'The market has a keepsake for you.', 'Der Markt schenkt dir ein Andenken.'],
   honorTake: ['受け取る', 'Accept it', 'Annehmen'],
   honorAt: [(n) => `グッズを${n}種類集めた記念。売ったり、交換に出したりはできません`, (n) => `A keepsake for collecting ${n} kinds of goods. It can't be sold or traded`, (n) => `Ein Andenken für ${n} gesammelte Schätze. Nicht verkäuflich, nicht tauschbar`],
 

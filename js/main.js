@@ -2,9 +2,9 @@ import * as THREE from '../vendor/three.min.js';
 import { adminSheet } from './admin.js';
 import { Audio } from './audio.js';
 import { Board } from './board.js';
-import { LOST, QUIET, TYPING, Says, chatBox } from './chat.js';
+import { LOST, Log, QUIET, TYPING, Says, chatBox } from './chat.js';
 import { Hand } from './hand.js';
-import { CART, CART_GOODS, CHAT, DECO, GAMES, GROUND, HONOR, ITEM, ITEMS, LUCK, MARKET, MAX_COINS, MAX_EACH, MAX_NAME, MAX_PLAYERS, SANTA, SLOT, SNOWMAN, SNOWMAN_ITEMS, STALL, STALLS, START_COINS, START_GIFTS, TOTAL, TREE, VERSION, cleanName, drawGift, drawPrice, drawPrize, edible, kept, prizesOf, sellPrice, treeHeight, wearable } from './data.js';
+import { CART, CART_GOODS, CHAT, DECO, DOZE, GAMES, GROUND, HONOR, ITEM, ITEMS, LUCK, MAX_COINS, MAX_EACH, MAX_NAME, MAX_PLAYERS, SANTA, SLOT, SNOWMAN, SNOWMAN_ITEMS, STALL, STALLS, START_COINS, START_GIFTS, TOTAL, TREE, VERSION, cleanName, drawGift, drawPrice, drawPrize, edible, kept, prizesOf, sellPrice, treeHeight, wearable } from './data.js';
 import { Beacon, Santa } from './events.js';
 import { RingToss, Shooting } from './games.js';
 import { COOKIES, CanToss, CookieCut, GnomeWhack, Scoop, SnowStack, Striker } from './games2.js';
@@ -203,22 +203,29 @@ function letGo() {
 addEventListener('blur', letGo);
 addEventListener('pagehide', letGo);
 document.addEventListener('visibilitychange', letGo);
-// 画面を閉じているあいだ、ほかの人からは、立ったまま寝て見える。
-// スマホは閉じるとすぐに止められるので、待たずにその場で送る
+// 30秒さわらずにいるか、画面を閉じると、立ったまま寝る。さわると起きる。
+// スマホは閉じるとすぐに止められるので、そのときは30秒待たず、その場で送る
 let napping = false;
-function doze() {
-  if (!me || napping === document.hidden) return;
-  napping = document.hidden;
-  if (napping) {
+let touched = performance.now(); // さいごにさわった時刻
+function doze(on) {
+  if (!me || napping === on) return;
+  napping = me.asleep = on;
+  if (on && document.hidden) {
     trail = [];
     moving = false;
     me.speed = 0;
     net.walk([+me.x.toFixed(2), +me.z.toFixed(2)]);
   }
-  net.push({ act: { k: napping ? 'sleep' : 'wake', i: '', n: stamp() } });
-  if (napping) net.flush();
+  net.push({ act: { k: on ? 'sleep' : 'wake', i: '', n: stamp() } });
+  if (on && document.hidden) net.flush();
 }
-document.addEventListener('visibilitychange', doze);
+function rouse(e) {
+  if (e?.type === 'pointermove' && e.movementX === 0 && e.movementY === 0) return; // 画面のほうが変わっただけで、手は動いていない
+  touched = performance.now();
+  if (napping && !document.hidden) doze(false);
+}
+for (const k of ['pointerdown', 'pointermove', 'touchstart', 'touchmove', 'wheel', 'keydown', 'input']) addEventListener(k, rouse, { capture: true, passive: true });
+document.addEventListener('visibilitychange', () => (document.hidden ? doze(true) : rouse()));
 // 画面にふれている指の本当の一覧とくらべる。スティックの指がもうなければ、離したことにする
 const checkFingers = (e) => {
   if (!e.touches.length) return letGo();
@@ -535,6 +542,7 @@ function movePlayer(dt) {
 // 画面を閉じていたあいだの動きは、早送りで再生せず、いまの場所へ1回で合わせる。
 // 戻った直後は、たまっていた知らせが少しずつ届く。届くたびに動かすとカクカクするので、
 // 知らせの時刻(seen)を見て、古い物は場所を覚えるだけにし、いまの物が届くか、届かなくなったら動かす
+const SILENT = 75_000; // この時間なにも届かない人は、寝ていることにする(ミリ秒)
 const OLD = 1500; // これより前の知らせは、見ていないあいだの物(ミリ秒)
 const away = { on: 0, until: 0 }; // 戻った時刻と、古い知らせを待つ期限(performance.now)
 const settling = () => performance.now() < away.until;
@@ -554,10 +562,18 @@ class Remote {
     this.left = STEP;
     this.late = 0; // 古い知らせが届いた時刻。まだ場所を合わせていないときだけ入っている
     this.act = p.act?.n;
-    this.nap = p.act?.k === 'sleep'; // 画面を閉じていて、寝ている
+    this.nap = p.act?.k === 'sleep'; // 30秒さわっていないか、画面を閉じていて、寝ている
     this.said = p.say?.n;
+    if (p.say) this.#log(p.say);
     if (p.say?.t === TYPING && Math.abs(serverNow() - p.say.n) < LOST * 1000) says.write(p.key, this.p, true);
     scene.add(this.p.root);
+  }
+  // おしゃべりの記録に残す
+  #log({ t: said, n }) {
+    const text = String(said).slice(0, CHAT.text);
+    if (said === TYPING || said === QUIET || hasNg(text)) return;
+    const { uid, name } = this.info;
+    talks.add({ uid, name: hasNg(name) ? t('someone') : name, text, at: n }, serverNow());
   }
   // 道すじを捨てて、いまの場所へ
   settle() {
@@ -584,7 +600,6 @@ class Remote {
         this.queue.push(...path);
       }
     }
-    if (now.seq !== old.seq) this.nap = false;
     if (now.act && now.act.n !== this.act) {
       this.act = now.act.n;
       this.nap = now.act.k === 'sleep';
@@ -600,6 +615,7 @@ class Remote {
     if (now.say && now.say.n !== this.said) {
       this.said = now.say.n;
       if (now.say.t === TYPING || now.say.t === QUIET) return says.write(now.key, this.p, now.say.t === TYPING);
+      this.#log(now.say);
       const text = String(now.say.t).slice(0, CHAT.text);
       if (hasNg(text) || missed(now.say.n)) return;
       says.say(now.key, this.p, text);
@@ -664,7 +680,9 @@ class Remote {
       this.queued = null;
       this.#do(act);
     }
-    p.asleep = this.nap && !queue.length && !this.late;
+    // 生存報告(1分ごと)も来なくなった人は、スマホを閉じるなどして止まっているので、寝ていることにする
+    const silent = net.online && !settling() && performance.now() - this.info.heard > SILENT;
+    p.asleep = (this.nap || silent) && !queue.length && !this.late;
     p.update(dt, camera, sparks);
   }
 }
@@ -861,7 +879,8 @@ async function enter(button, warn) {
   setGateLimit(GATE.out);
   mode = 'play';
   napping = false;
-  doze(); // 入っているとちゅうで画面を閉じた人は、寝た姿で
+  touched = performance.now();
+  if (document.hidden) doze(true); // 入っているとちゅうで画面を閉じた人
   buildHud();
   board.set('me', state.name, state.got.length);
   ornaments.clear();
@@ -873,7 +892,7 @@ async function enter(button, warn) {
   const { first } = state;
   delete state.first;
   save();
-  toast({ title: t('hello'), text: t('helloText', MARKET.every / 60), ms: 8000 });
+  toast({ title: t('hello'), text: t('helloText'), ms: 6000 });
   if (weather.on) setTimeout(() => me && weather.on && free() && toast({ title: t('snowNow'), text: t('snowStartText'), ms: 6000 }), 9000);
   // 店の紙をひらいているときや遊んでいるときは、終わるまで待ってから知らせる
   const gift = () => me && (free() ? toast({ img: icons[first], title: t('startGift', nameOf(ITEM[first])), text: noteOf(ITEM[first]), ms: 5000 }) : setTimeout(gift, 1500));
@@ -899,6 +918,7 @@ function toTitle() {
   if (fest) leaveFest();
   chat?.close();
   says.clear();
+  talks.clear();
   leaveTree();
   ornaments.clear();
   guide = null;
@@ -1052,11 +1072,12 @@ function playToy() {
 }
 
 // ---------- おしゃべり ----------
+const talks = new Log();
 let lastSay = -1e9;
 function openChat() {
   if (mode !== 'play' || !me) return;
   if (!chat) {
-    chat = chatBox({ send: talk, touch: coarse.matches, typing: writing, onclose: () => (chat = null) });
+    chat = chatBox({ log: talks, send: talk, touch: coarse.matches, typing: writing, onclose: () => (chat = null) });
     hud.el.append(chat.el);
   }
   chat.focus();
@@ -1074,9 +1095,12 @@ function talk(text) {
   if (stop) return stop;
   lastSay = performance.now();
   says.say('me', me, text);
+  const at = serverNow();
+  talks.add({ uid: net.uid, name: state.name, text, at, mine: true }, at);
   audio.fx('say');
   net.say(text).catch((e) => {
     console.warn(e);
+    talks.drop(net?.uid, at);
     toast({ title: t('chatFail'), text: t('retry') });
   });
   return null;
@@ -1128,7 +1152,7 @@ const snowfall = new SnowFall(world.tree, scene, sparks, (who) => {
   if (!who.includes('me') || !free() || (who.length <= fallen.n && clock - fallen.at < 40)) return;
   fallen = { n: who.length, at: clock };
   // 落ちる雪を先に見せてから
-  setTimeout(() => me && free() && toast({ title: t('jumpAll', who.length), text: t('jumpAllText'), ms: 3000 }), 1900);
+  setTimeout(() => me && free() && toast({ title: t('jumpAll', who.length), ms: 3000 }), 1900);
 });
 const band = new Band(scene, audio, {
   onstart(b) {
@@ -1190,7 +1214,7 @@ function onDrink(key, p, item) {
 function onCheers(p, cup = cupOf(p)) {
   if (!cup || p.act?.kind === 'cheers') return;
   const able = me && inHand(cupOf(me)) > 0 && roaming() && !sheetOpen() && !trader.active; // 買いもの中などに、かってに飲んでしまわないように
-  const with_ = [able && me, ...[...others.values()].map((r) => r.p)].filter((q) => q && q !== p && cupOf(q) && near2(q, p) < CHEERS_REACH && q.speed < 0.3 && q.act?.kind !== 'cheers');
+  const with_ = [able && me, ...[...others.values()].map((r) => r.p)].filter((q) => q && q !== p && cupOf(q) && !q.asleep && near2(q, p) < CHEERS_REACH && q.speed < 0.3 && q.act?.kind !== 'cheers');
   prosit([{ p, item: cup }, ...with_.map((q) => ({ p: q, item: cupOf(q) }))]);
   if (p === me || with_.includes(me)) sip();
 }
@@ -1304,7 +1328,7 @@ function grow(early) {
     else {
       swirl = { t: 0 };
       audio.fx('grow');
-      toast({ title: t('grew', mark), text: t('grewText'), ms: 4200 });
+      toast({ title: t('grew', mark), ms: 4200 });
     }
   }
   peak = Math.max(peak, m);
@@ -1335,7 +1359,7 @@ function updateShow() {
   swirl = { t: 0, big: true };
   if (mode !== 'photo') startFest();
   audio.fx('grow');
-  toast({ title: t('grew', mark), text: t('grewBig'), ms: 6500 });
+  toast({ title: t('grew', mark), ms: 5000 });
 }
 // 花火を見る画面。ツリーをながめるときと同じで、下の「もどる」で終わる。画面をさわっても終わらない
 let fest = null; // { t, rest, from: もとの画面, yaw: 見ている向き }
@@ -1468,12 +1492,13 @@ function updateEvents(dt) {
   if (cartShut) closeSheet();
   if (me && wasSnow !== weather.on && mode !== 'game') {
     audio.fx(weather.on ? 'snow' : 'mood');
-    if (cartShut) toast({ title: t('cartGone'), text: t('cartGoneText'), ms: 5000 });
-    else if (free() || mode === 'tree') toast({ title: t(weather.on ? 'snowStart' : 'snowEnd'), text: t(weather.on ? 'snowStartText' : 'snowEndText'), ms: 5000 });
+    if (cartShut) toast({ title: t('cartGone'), ms: 5000 });
+    else if (free() || mode === 'tree') toast({ title: t(weather.on ? 'snowStart' : 'snowEnd'), text: weather.on && t('snowStartText'), ms: 5000 });
   }
   if (!hud) return;
   if (Math.floor(now / 1000) !== second) {
     second = Math.floor(now / 1000);
+    talks.prune(now);
     hourBell(new Date(now));
     if (me && free() && !chat && !me.act && !trader.active && performance.now() - joined > 6000) keepsake();
     for (const e of document.querySelectorAll('.until')) e.textContent = mmss(market.left);
@@ -1512,7 +1537,7 @@ function snowGrew() {
   sparks.emit(man.spot.x, 1.4, man.spot.z, { n: 50, color: '#bfe4ff', speed: 1.8, up: 1.2, life: 1.8, size: 0.24, spread: 1.2 });
   if (mode === 'game') return;
   audio.fx('all');
-  toast({ title: t('manDone'), text: t('manDoneText'), ms: 5000 });
+  toast({ title: t('manDone'), ms: 5000 });
 }
 // 記念の品。手があいているときに、1つずつわたす
 function keepsake() {
@@ -1521,7 +1546,7 @@ function keepsake() {
     (state.marks ||= []).push(item);
     const first = obtain(item);
     audio.fx('all');
-    sheet({ title: t('honorTitle', count), onclose: () => me && celebrate(item, first) }, h('img', { class: 'keepsake', src: icons[item], alt: '' }), h('p', { class: 'center' }, t('honorText', state.name, count)),
+    sheet({ title: t('honorTitle', count), onclose: () => me && celebrate(item, first) }, h('img', { class: 'keepsake', src: icons[item], alt: '' }), h('p', { class: 'center' }, t('honorText')),
       h('div', { class: 'row' }, h('button', { class: 'btn', onclick: closeSheet }, t('honorTake'))));
     return;
   }
@@ -1541,7 +1566,7 @@ function hourBell(d) {
   if (rings) setTimeout(() => {
     if (!me) return;
     audio.toll(h24 % 12 || 12);
-    if (mode !== 'game') toast({ title: t('hourBell', d.toLocaleTimeString(lang, { hour: 'numeric' })), text: t('hourBellText'), ms: 5000 });
+    if (mode !== 'game') toast({ title: t('hourBell', d.toLocaleTimeString(lang, { hour: 'numeric' })), ms: 4000 });
   }, 2500);
 }
 // だれかが市場に来た。鐘が1回鳴る。入室したときにもういた人と、すぐにつなぎなおした人は知らせない
@@ -1554,14 +1579,14 @@ function arrived(p) {
   if (again) return;
   if (clock - rang > 2) audio.toll();
   rang = clock;
-  if (mode !== 'game') toast({ title: t('arrived', hasNg(p.name) ? t('someone') : p.name), text: t('arrivedText'), ms: 4500 });
+  if (mode !== 'game') toast({ title: t('arrived', hasNg(p.name) ? t('someone') : p.name), ms: 3500 });
 }
 // 店が入れかわった。もうない店の紙をひらいていたら閉じる
 world.stalls.onSwap = () => {
   if (!openStall || openStall === CART.id || market.ids.includes(openStall) || !sheetOpen()) return;
   const s = STALL[openStall];
   closeSheet();
-  toast({ title: t('stallGone', nameOf(s)), text: t('stallGoneText') });
+  toast({ title: t('stallGone', nameOf(s)) });
 };
 
 // いまの出店の一覧。えらぶと、店まで光が道案内をする
@@ -2328,6 +2353,8 @@ function frame(now) {
   updateCheers(dt);
   if (me) {
     movePlayer(dt);
+    if (me.speed > 0.1) touched = now;
+    else if (now - touched > DOZE * 1000) doze(true);
     // 交換は、グッズを1つでも持っているときだけ
     const calm = mode === 'play' && !sheetOpen() && !trader.active;
     let pal = calm ? nearest(2.3, (p) => !p.asleep) : null; // 寝ている人は、返事ができない
@@ -2406,5 +2433,5 @@ Promise.all([
 }).catch(() => {});
 
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
-  window.game = { addSnow, comeBack, keepsake, band, snowfall, says, audio, jump, talk, openChat, startPhoto, endPhoto, liftUp, playToy, bagSheet, get photo() { return photo; }, get chat() { return chat; }, get state() { return state; }, get me() { return me; }, get net() { return net; }, get mode() { return mode; }, get stage() { return game?.stage; }, get spot() { return spot; }, others, board, ornaments, trader, drinks, clinks, emote, use, get placing() { return placing; }, get gaze() { return gaze; }, get fest() { return fest; }, get mate() { return mate; }, get buddy() { return buddy; }, hourBell, get lucky() { return lucky; }, get market() { return market; }, get mood() { return mood; }, get weather() { return weather; }, weatherAt, get lastSpot() { return spot; }, sparks, SIZE, treeNow, shopSheet, gameSheet, luck, startGame, guideTo, treeMode, edible, santa, icons, inHand, cam, renderer, camera, world, addCoins, obtain, celebrate, itemModel };
+  window.game = { talks, addSnow, comeBack, keepsake, band, snowfall, says, audio, jump, talk, openChat, startPhoto, endPhoto, liftUp, playToy, bagSheet, get photo() { return photo; }, get chat() { return chat; }, get state() { return state; }, get me() { return me; }, get net() { return net; }, get mode() { return mode; }, get stage() { return game?.stage; }, get spot() { return spot; }, others, board, ornaments, trader, drinks, clinks, emote, use, get placing() { return placing; }, get gaze() { return gaze; }, get fest() { return fest; }, get mate() { return mate; }, get buddy() { return buddy; }, hourBell, get lucky() { return lucky; }, get market() { return market; }, get mood() { return mood; }, get weather() { return weather; }, weatherAt, get lastSpot() { return spot; }, sparks, SIZE, treeNow, shopSheet, gameSheet, luck, startGame, guideTo, treeMode, edible, santa, icons, inHand, cam, renderer, camera, world, addCoins, obtain, celebrate, itemModel };
 }
