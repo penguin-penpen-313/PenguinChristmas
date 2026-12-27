@@ -2,7 +2,7 @@
 // 品物は、ここの ITEMS と、v1.1 で増えた分の items4.js。
 import { NEW_ITEMS } from './items4.js';
 
-export const VERSION = '1.1'; // タイトル画面の右下に出る
+export const VERSION = '1.1.1'; // タイトル画面の右下に出る
 export const START_COINS = 20;
 export const START_GIFTS = ['stroh', 'kugel', 'kugelb', 'bommel', 'stange']; // 入場したときに1つもらえる飾り
 export const MAX_PLAYERS = 20;

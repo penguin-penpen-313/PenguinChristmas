@@ -92,9 +92,9 @@ const TEXT = {
   // グッズを使ったしぐさ
   liftUp: ['かかげる', 'Hold up', 'Hochhalten'],
   toyVerbs: [
-    { blow: '吹く', call: 'もしもし', ring: '鳴らす', shake: '振る', turn: 'まわす', smoke: '煙を出す', crack: '割る', dance: 'おどらせる', music: '弾く', drum: 'たたく', play: '遊ぶ', swing: '振りおろす', hug: 'だっこ', run: '走らせる', ride: '乗る', fly: '飛ばす', open: '開ける', slide: 'すべらせる', shovel: '雪をかく' },
-    { blow: 'Blow', call: 'Hello?', ring: 'Ring', shake: 'Shake', turn: 'Spin', smoke: 'Smoke', crack: 'Crack', dance: 'Dance', music: 'Play', drum: 'Drum', play: 'Play', swing: 'Swing', hug: 'Hug', run: 'Drive', ride: 'Ride', fly: 'Fly', open: 'Open', slide: 'Slide', shovel: 'Shovel' },
-    { blow: 'Pusten', call: 'Hallo?', ring: 'Läuten', shake: 'Schütteln', turn: 'Drehen', smoke: 'Räuchern', crack: 'Knacken', dance: 'Tanzen', music: 'Spielen', drum: 'Trommeln', play: 'Spielen', swing: 'Schwingen', hug: 'Kuscheln', run: 'Fahren', ride: 'Reiten', fly: 'Fliegen', open: 'Öffnen', slide: 'Gleiten', shovel: 'Schippen' },
+    { blow: '吹く', call: 'もしもし', ring: '鳴らす', shake: '振る', turn: 'まわす', smoke: '煙を出す', crack: '割る', dance: 'おどらせる', music: '弾く', drum: 'たたく', play: '遊ぶ', swing: '振りおろす', hug: 'だっこ', run: '走らせる', ride: '乗る', fly: '飛ばす', open: '開ける', slide: 'すべらせる', shovel: '雪をかく', dribble: 'ドリブル' },
+    { blow: 'Blow', call: 'Hello?', ring: 'Ring', shake: 'Shake', turn: 'Spin', smoke: 'Smoke', crack: 'Crack', dance: 'Dance', music: 'Play', drum: 'Drum', play: 'Play', swing: 'Swing', hug: 'Hug', run: 'Drive', ride: 'Ride', fly: 'Fly', open: 'Open', slide: 'Slide', shovel: 'Shovel', dribble: 'Dribble' },
+    { blow: 'Pusten', call: 'Hallo?', ring: 'Läuten', shake: 'Schütteln', turn: 'Drehen', smoke: 'Räuchern', crack: 'Knacken', dance: 'Tanzen', music: 'Spielen', drum: 'Trommeln', play: 'Spielen', swing: 'Schwingen', hug: 'Kuscheln', run: 'Fahren', ride: 'Reiten', fly: 'Fliegen', open: 'Öffnen', slide: 'Gleiten', shovel: 'Schippen', dribble: 'Dribbeln' },
   ],
   toy: ['あそぶ', 'Toy', 'Spielzeug'],
   toyNeed: ['おもちゃを手に持つと、吹いたり鳴らしたりして遊べます。', 'Hold a toy in your hand to blow it, ring it or play with it.', 'Nimm ein Spielzeug in die Hand, dann kannst du damit spielen.'],
@@ -146,6 +146,7 @@ const TEXT = {
   hourBellText: ['教会の鐘が、時を知らせています。', 'The church bell is ringing the hour.', 'Die Kirchenglocke schlägt die Stunde.'],
 
   // みんなでジャンプ・合奏
+  // ツリーのそばでそろってとんだとき
   jumpAll: [(n) => `${n}羽でいっしょにジャンプ!`, (n) => `${n} penguins jumped together!`, (n) => `${n} Pinguine sind zusammen gehüpft!`],
   jumpAllText: ['ツリーの雪が、ふわっと落ちました。', 'Snow came tumbling off the tree.', 'Da rieselt der Schnee vom Baum.'],
   // 合奏のパート

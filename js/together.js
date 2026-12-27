@@ -1,9 +1,9 @@
 import * as THREE from '../vendor/three.min.js';
 import { SONGS, line } from './songs.js';
-import { SIZE, treeRadius } from './tree3d.js';
+import { SIZE, TRUNK, treeRadius } from './tree3d.js';
 import { clamp } from './util.js';
 
-// みんなでやると起きること。いっしょにジャンプするとツリーの雪が落ち、楽器のおもちゃを近くで鳴らすと曲になる。
+// みんなでやると起きること。ツリーのそばでいっしょにジャンプするとツリーの雪が落ち、楽器のおもちゃを近くで鳴らすと曲になる。
 // しぐさに付いてくる「した時刻」(サーバーの時計)だけで各自の画面が判定するので、追加の通信はしない。
 // key=だれか p=そのペンギン at / now=時刻(ミリ秒)
 
@@ -13,6 +13,7 @@ const near = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const SAME = 1200; // この間にとべば「同時」
 const LATE = 1500; // 通信のおくれを待って、ここで人数を数える
 const REACH = 7;
+const BESIDE = 2.5; // ツリーの柵からこの距離(メートル)までのジャンプだけを数える
 const REST = 4000; // 雪がまた積もるまで
 const CLUMPS = 150;
 export class SnowFall {
@@ -27,6 +28,7 @@ export class SnowFall {
     this.o = new THREE.Object3D();
   }
   jump(key, p, at) {
+    if (Math.hypot(p.x, p.z) > TRUNK.r + BESIDE) return;
     this.hops.push({ key, p, at, x: p.x, z: p.z });
   }
   clear() {

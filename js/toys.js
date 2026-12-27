@@ -1,7 +1,8 @@
 import * as THREE from '../vendor/three.min.js';
 import { Batch, clamp, paint } from './util.js';
-import { itemModel, itemParts } from './items3d.js';
+import { itemModel } from './items3d.js';
 import { WARES } from './wares3d.js';
+import { WARES4 } from './wares4.js';
 
 // 手に持って遊べるおもちゃ。ここに足すと、そのグッズに「吹く」「鳴らす」などのしぐさが付く。
 // do=しぐさ(下の POSES) verb=ボタンの言葉(i18n.js の toyVerbs) sound=音(audio.js の toy) dur=秒数 size=大きさ
@@ -49,8 +50,8 @@ export const TOYS = {
   yeti: { do: 'hug', verb: 'hug', sound: 'soft', size: 0.46 },
   dackel: { do: 'hug', verb: 'hug', sound: 'soft', size: 0.56 },
   waermfl: { do: 'hug', verb: 'hug', sound: 'soft', size: 0.46 },
-  hockey: { do: 'swing', verb: 'swing', sound: 'thump', size: 0.8, flip: true, dur: 3.2 },
-  schaufel: { do: 'swing', verb: 'shovel', sound: 'thump', size: 0.82, flip: true, dur: 3.2 },
+  hockey: { do: 'dribble', verb: 'dribble', sound: 'puck', size: 0.58, ground: true, dur: 4.6 },
+  schaufel: { do: 'scoop', verb: 'shovel', sound: 'shovel', size: 0.7, ground: true, dur: 4.8 },
   kuckuck: { do: 'show', verb: 'ring', sound: 'cuckoo', size: 0.5, dur: 4.6 },
   springt: { do: 'show', verb: 'open', sound: 'boing', size: 0.5, hop: true },
   kaleido: { do: 'show', verb: 'turn', sound: 'chime', size: 0.44, spin: 2 },
@@ -71,32 +72,31 @@ export const TOYS = {
 };
 export const isToy = (id) => !!TOYS[id];
 
-// かざぐるまだけは、羽根が棒と別に回るように、2つに分けて作る
-let wheel = null;
+// 一部だけが別に動く物。n=はじめの何個の部品までが本体か h=もとの形の高さ at=動く部分の中心(もとの形での位置)
+// windrad は羽根、hockey はパック、schaufel はのっている雪が、本体と別に動く
+const SPLIT = {
+  windrad: { n: 1, h: 1.4, at: [0, 0.98, 0] },
+  hockey: { n: 11, h: 1.42, at: [-0.2, 0, 0.24] },
+  schaufel: { n: 10, h: 1.52, at: [0, 0, 0] },
+};
+const pieces = {};
 export function toyModel(id) {
-  const { size, flip } = TOYS[id];
-  if (id !== 'windrad') {
-    const g = itemModel(id, size);
-    // 持つところが上にある物は、さかさまにして、持つところを原点に
-    if (flip) for (const m of g.children) {
-      m.rotation.z = PI;
-      m.position.y = itemParts(id).h;
-    }
-    return g;
-  }
-  if (!wheel) {
-    const [stick, sail] = [new Batch(), new Batch()];
+  const { size } = TOYS[id];
+  const cut = SPLIT[id];
+  if (!cut) return itemModel(id, size);
+  if (!pieces[id]) {
+    const [body, part] = [new Batch(), new Batch()];
     let n = 0;
-    WARES.windrad({ add: (...a) => (n++ ? sail : stick).add(...a) });
-    wheel = { stick: stick.geometry(), sail: sail.geometry().translate(0, -0.98, 0) };
+    (WARES[id] || WARES4[id])({ add: (...a) => (n++ < cut.n ? body : part).add(...a) });
+    pieces[id] = [body.geometry(), part.geometry().translate(...cut.at.map((v) => -v))];
   }
   const g = new THREE.Group();
-  const sail = new THREE.Mesh(wheel.sail, paint);
-  sail.position.y = 0.98;
-  g.add(new THREE.Mesh(wheel.stick, paint), sail);
-  const s = size / 1.4;
+  const [body, part] = pieces[id].map((geo) => new THREE.Mesh(geo, paint));
+  part.position.set(...cut.at);
+  g.add(body, part);
+  const s = size / cut.h;
   g.scale.setScalar(s);
-  g.userData = { s, sail };
+  g.userData = { s, body, part };
   return g;
 }
 
@@ -110,8 +110,9 @@ export const POSES = {
     const b = Math.sin(t * 5.2);
     both(o, 1.2 * k, 0.12);
     o.rx = -0.1 * k + 0.05 * b * k;
-    m.position.set(0, m.userData.sail ? 0.28 : y.y ?? 0.6, m.userData.sail ? 0.52 : y.z ?? 0.5);
-    if (m.userData.sail) m.userData.sail.rotation.z = -6 * t * t * Math.max(0.3, 1 - t * 0.12);
+    const sail = m.userData.part; // かざぐるまの羽根
+    m.position.set(0, sail ? 0.28 : y.y ?? 0.6, sail ? 0.52 : y.z ?? 0.5);
+    if (sail) sail.rotation.z = -6 * t * t * Math.max(0.3, 1 - t * 0.12);
     else m.rotation.set(0, y.turn || 0, 0);
     if (beat(t * 5)) puff((Math.random() - 0.5) * 0.3, 0.86, 0.68, { n: 1, color: y.note, speed: 0.3, up: 0.6, life: 1.3, size: 0.17, spread: 0.12, gravity: -0.1 });
   },
@@ -188,6 +189,57 @@ export const POSES = {
     if (beat(t * 3)) puff((Math.random() - 0.5) * 0.6, 1.05, 0.2, { n: 1, color: '#ff9dbb', speed: 0.15, up: 0.55, life: 1.5, size: 0.24, spread: 0.1, gravity: -0.1 });
   },
   // ここから下は地面や空中。位置はペンギンの足もとから
+  // ホッケー: パックを右へ左へ運んで、さいごに前へすべらせる
+  dribble({ m, t, k, o, puff, beat }) {
+    const { s, body, part } = m.userData;
+    const w = Math.min(t * (PI / 0.52), PI * 5.5); // 0.52秒で片道。5往復半で止まる
+    const go = clamp((t - 2.95) / 0.75, 0, 1); // すべらせてからの進みぐあい
+    const x = Math.sin(w) * 0.2;
+    const side = Math.tanh(Math.cos(w) * 3); // つえは、パックを押す側にいる
+    const back = clamp((t - 2.7) / 0.25, 0, 1) * (1 - clamp((t - 2.95) / 0.12, 0, 1));
+    const push = Math.sin(Math.min(1, go * 1.6) * PI * 0.5) * (1 - clamp((t - 3.8) / 0.5, 0, 1));
+    const bx = x - side * 0.09;
+    body.position.set(bx / s, ((1 - Math.abs(side)) * 0.05 * (1 - go)) / s, (0.52 - back * 0.08 + push * 0.12) / s);
+    body.rotation.set(0, -PI / 2, bx * 1.3, 'ZYX');
+    part.scale.setScalar(1.25);
+    part.position.set(x / s, 0, (0.74 + (1 - (1 - go) ** 2) * 1.05) / s);
+    both(o, (0.95 + push * 0.2) * k, -0.12 * k);
+    o.swingL += x * 0.9 * k;
+    o.swingR -= x * 0.9 * k;
+    o.rx = 0.12 * k;
+    o.ry = x * 0.8 * k;
+    o.rz = -x * 0.35 * k;
+    if (go > 0 && go < 1 && beat(100 + t * 16)) puff(x, 0.04, part.position.z * s - 0.1, { n: 2, color: '#e8f3ff', speed: 0.3, up: 0.3, life: 0.5, size: 0.1, spread: 0.08, gravity: 0.8 });
+    if (go === 1 && beat(1000)) puff(x, 0.25, 1.85, { n: 16, speed: 0.9, up: 0.8, life: 0.9, size: 0.13, spread: 0.15 });
+  },
+  // 雪かき: 前へすべらせてすくい、体ごと横を向いて、わきへふわっとのせる。2.4秒で1回、左右をかえて
+  scoop({ m, t, k, o, puff, beat }) {
+    const { s, body, part } = m.userData;
+    const n = Math.floor(t / 2.4);
+    const q = t % 2.4;
+    const smooth = (a, b) => {
+      const v = clamp((q - a) / (b - a), 0, 1);
+      return v * v * (3 - 2 * v);
+    };
+    const dig = smooth(0.1, 0.8);
+    const end = smooth(1.85, 2.35);
+    const up = smooth(0.8, 1.15) * (1 - end);
+    const yaw = smooth(0.95, 1.5) * (1 - end) * 0.95 * (n % 2 ? -1 : 1);
+    const fly = clamp((q - 1.42) / 0.42, 0, 1);
+    const tip = smooth(1.35, 1.6) * (1 - end);
+    const [y, z] = [up * 0.15, 0.82 + dig * (1 - end) * 0.18 - up * 0.04];
+    m.rotation.set(0, yaw, 0);
+    body.position.set(0, y / s, z / s);
+    body.rotation.set(-0.95 - up * 0.1 + tip * 0.3, 0, 0);
+    part.position.set(0, (y * (1 - fly) + Math.sin(fly * PI) * 0.16) / s, (z + fly * 0.42) / s);
+    part.rotation.copy(body.rotation);
+    part.scale.setScalar(Math.max(0.01, fly < 1 ? dig : 0));
+    both(o, (0.8 + up * 0.35) * k, -0.05 * k);
+    o.rx = (0.2 * dig * (1 - up) + 0.05) * k;
+    o.ry = yaw * k;
+    if (q > 0.15 && q < 0.75 && beat(n * 100 + q * 12)) puff((Math.random() - 0.5) * 0.3, 0.06, z + 0.1, { n: 2, color: '#e8f3ff', speed: 0.4, up: 0.4, life: 0.5, size: 0.12, spread: 0.1, gravity: 1.4 });
+    if (fly === 1 && beat(n * 100 + 50)) puff(Math.sin(yaw) * 1.42, 0.1, Math.cos(yaw) * 1.42, { n: 16, color: '#f1f7ff', speed: 0.6, up: 0.7, life: 0.8, size: 0.18, spread: 0.2, gravity: 1.5 });
+  },
   spin({ m, t, k, o }) {
     both(o, 0.35 * k, (0.7 + Math.abs(Math.sin(t * 5)) * 0.5) * k);
     o.rx = 0.16 * k;

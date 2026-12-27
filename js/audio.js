@@ -305,7 +305,17 @@ export class Audio {
       for (const [n, d] of tune) for (const k of [1, 1.006, 0.5]) this.#glide(hz(n) * k, hz(n) * k * 1.001, t + d * 1.1, d === 1 || d === 3 ? 0.2 : 0.42, 0.035 * vol, 'sawtooth');
     } else if (name === 'drum') times(14, 0.25, (w, i) => this.#noise(w, i % 4 ? 0.06 : 0.12, i % 4 ? 420 : 190, (i % 4 ? 0.26 : 0.5) * vol));
     else if (name === 'thump') times(2, 1.5, (w) => (this.#noise(w + 0.9, 0.16, 120, 0.9 * vol), this.#glide(180, 60, w + 0.9, 0.16, 0.3 * vol)));
-    else if (name === 'boing') times(6, 0.52, (w) => this.#glide(240, 480, w, 0.16, 0.12 * vol));
+    else if (name === 'puck') {
+      // こつこつ運んで、すーっとすべらせる(toys.js の dribble と同じ拍)
+      times(6, 0.52, (w, i) => this.#noise(w + 0.14, 0.04, i % 2 ? 1250 : 1000, 0.3 * vol));
+      this.#noise(t + 2.98, 0.6, 1900, 0.16 * vol);
+      bells([['G6', 3.6], ['C7', 3.72]], 0.06, 0.9);
+    } else if (name === 'shovel') {
+      times(2, 2.4, (w) => {
+        this.#noise(w + 0.1, 0.7, 1500, 0.2 * vol); // ざくっとすくう
+        this.#noise(w + 1.72, 0.22, 420, 0.4 * vol); // ふわっと落ちる
+      });
+    } else if (name === 'boing') times(6, 0.52, (w) => this.#glide(240, 480, w, 0.16, 0.12 * vol));
     else if (name === 'tick') times(14, 0.25, (w, i) => this.#noise(w, 0.025, i % 2 ? 2300 : 1700, 0.24 * vol));
     else if (name === 'crack') times(3, 1.05, (w) => [0.2, 0.25].forEach((d) => this.#noise(w + d, 0.04, 2600, 0.32 * vol)));
     else if (name === 'whirr') this.#glide(620, 300, t, 3.6, 0.03 * vol, 'triangle');

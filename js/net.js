@@ -78,6 +78,7 @@ class SoloNet extends Base {
   }
   push() {}
   walk() {}
+  flush() {}
   async say() {}
   flag() {}
   async leave() {
@@ -195,8 +196,8 @@ class FireNet extends Base {
     throw Object.assign(new Error('full'), { full: true });
   }
   async #claim(id) {
-    const { name, sp, cnt, eq, x, z, tree } = this.me;
-    const body = { uid: this.uid, sid: this.sid, name, sp, cnt, eq: eq || {}, tree, x, z, seq: this.seq, seen: this.rt.serverTimestamp() };
+    const { name, sp, cnt, eq, x, z, tree, act } = this.me;
+    const body = { uid: this.uid, sid: this.sid, name, sp, cnt, eq: eq || {}, tree, x, z, seq: this.seq, seen: this.rt.serverTimestamp(), ...(act?.k === 'sleep' && { act }) }; // 寝ているあいだに席を取り直しても、寝たまま
     const r = await this.rt.runTransaction(this.#room(`players/${id}`), (cur) => {
       if (cur && cur.uid !== this.uid && this.now() - cur.seen <= GONE) return undefined;
       return body;
@@ -309,6 +310,11 @@ class FireNet extends Base {
   #schedule(wait = 120 - (performance.now() - this.lastWrite)) {
     if (this.sending) return;
     this.sending = setTimeout(() => this.#flush(), Math.max(0, wait));
+  }
+  // 画面を閉じるときなど、待たずにいま送る
+  flush() {
+    clearTimeout(this.sending);
+    this.#flush();
   }
   async #flush() {
     this.sending = null;

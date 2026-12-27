@@ -232,7 +232,7 @@ function skin(index) {
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
   const mat = new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide });
-  const s = { mat, body: bodyGeometry(sp), flipL: flipperGeometry(1), flipR: flipperGeometry(-1), foot: footGeometry() };
+  const s = { mat, body: bodyGeometry(sp), flipL: flipperGeometry(1), flipR: flipperGeometry(-1), foot: footGeometry(), lids: lidGeometry() };
   skins.set(index, s);
   return s;
 }
@@ -313,6 +313,19 @@ function bodyGeometry(sp) {
   }
   b.add(G.cone(0.075, 0.16, 6), 10, M(0, 0.1, -0.29 * sp.w, -2.05, 0, 0, 1.2, 1, 0.5));
   if (sp.crest) addCrest(b, sp.crest);
+  return b.done();
+}
+
+// 寝ているときに目へかぶせる、まぶた
+function lidGeometry() {
+  const b = new Parts();
+  for (const s of [1, -1]) {
+    const phi = 0.5 * s;
+    const ey = 0.822;
+    const on = (d, y, rz, sx, sz) => M(Math.sin(phi) * (bodyRadius(ey) + d), ey + y, Math.cos(phi) * (bodyRadius(ey) + d), 0, phi, rz, sx, sx, sz);
+    b.add(G.sph(0.05, 12, 8), 5, on(0.002, 0, 0, 1, 0.56));
+    b.add(G.tor(0.029, 0.0065, 6, 12, Math.PI), 3, on(0.025, 0.008, Math.PI, 1, 1));
+  }
   return b.done();
 }
 
@@ -397,6 +410,31 @@ function nameTag(text, mine) {
   return s;
 }
 
+// 寝ているときの「z」。3つが順に、頭の横からのぼっていく
+let zMat = null;
+function zSprite() {
+  if (!zMat) {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 96;
+    const c = cv.getContext('2d');
+    c.font = '700 92px "Zen Maru Gothic", sans-serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.lineJoin = 'round';
+    c.lineWidth = 14;
+    c.strokeStyle = 'rgba(12,18,42,.88)';
+    c.strokeText('z', 48, 40);
+    c.fillStyle = '#cfe4ff';
+    c.fillText('z', 48, 40);
+    const map = new THREE.CanvasTexture(cv);
+    map.colorSpace = THREE.SRGBColorSpace;
+    zMat = new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, fog: false });
+  }
+  const s = new THREE.Sprite(zMat);
+  s.renderOrder = 6;
+  return s;
+}
+
 const DUR = { __proto__: null, joy: 2.4, eat: 3.0, drink: 3.0, cheers: 3.8, wave: 2.4, bow: 2.2, clap: 2.4, dance: 4.2, lift: 5.6, toy: 3.6, jump: 0.74, roll: 1.7 };
 const rollBall = new THREE.SphereGeometry(1, 14, 10); // 雪だるまにのせる雪玉
 const rollMat = new THREE.MeshLambertMaterial({ color: '#f1f6ff', emissive: '#3b4669' });
@@ -439,6 +477,8 @@ export class Penguin {
     this.heading = 0;
     this.eye = null;
     this.eyeA = this.eyeK = 0;
+    this.asleep = false; // true にすると、立ったまま眠る
+    this.sleepK = 0;
     this.act = null;
     this.eq = {};
     this.worn = []; // 着ている物の形
@@ -538,7 +578,7 @@ export class Penguin {
     const face = this.act ? this.act.face : this.home;
     if (Number.isFinite(face)) this.heading += angleDiff(this.heading, face) * ease(9, dt);
     // eye(カメラの位置)があれば、立ちどまっているあいだ、そちらを向いて見せる。本当の向きは変えない
-    this.eyeK += ((this.eye && this.speed < 0.1 ? 1 : 0) - this.eyeK) * ease(8, dt);
+    this.eyeK += ((this.eye && !this.asleep && this.speed < 0.1 ? 1 : 0) - this.eyeK) * ease(8, dt);
     this.eyeA = this.eye ? Math.atan2(this.eye.x - this.x, this.eye.z - this.z) : this.eyeA;
     this.root.rotation.y = this.heading + (this.eyeK > 0.001 ? angleDiff(this.heading, this.eyeA) * this.eyeK : 0);
     this.tilt.rotation.z = sw * 0.13 * w;
@@ -564,6 +604,8 @@ export class Penguin {
     }
     this.hand.visible = !this.act || this.act.kind === 'jump';
     if (!this.act) this.tilt.rotation.x = 0;
+    const nap = this.#sleep(dt, camera);
+    lift -= nap * 0.22;
     if (this.act) {
       const a = this.act;
       a.t += dt;
@@ -717,6 +759,47 @@ export class Penguin {
       this.tag.scale.set(s * w, s * h, 1);
       this.top = this.tag.position.y = 1.1 + this.tall + s * (h / 2 - 0.024) + ({ joy: 0.42, lift: 0.52 }[this.act?.kind] || 0) + up;
     }
+  }
+  // 立ったまま眠る。うつらうつらと前へかたむいては、はっと戻る。戻り値は、眠りの深さ(0〜1)
+  #sleep(dt, camera) {
+    const on = this.asleep && !this.act && this.speed < 0.1;
+    this.sleepK += ((on ? 1 : 0) - this.sleepK) * ease(on ? 2.2 : 9, dt);
+    const k = this.sleepK;
+    if (k < 0.02) {
+      if (this.doze) this.#wake();
+      return 0;
+    }
+    if (!this.doze) {
+      const s = skin(this.species);
+      this.doze = { t: 0, lids: new THREE.Mesh(s.lids, s.mat), z: [zSprite(), zSprite(), zSprite()] };
+      this.body.add(this.doze.lids);
+      this.root.add(...this.doze.z);
+    }
+    const { lids, z } = this.doze;
+    const t = (this.doze.t += dt);
+    lids.visible = k > 0.35;
+    const q = (t % 6.5) / 6.5;
+    const nod = q < 0.88 ? (q / 0.88) ** 2 : 1 - (q - 0.88) / 0.12;
+    this.tilt.rotation.x += (0.07 + nod * 0.17) * k;
+    this.tilt.rotation.z += Math.sin(t * 0.9) * 0.045 * k;
+    this.body.scale.y *= 1 + Math.sin(t * 1.9) * 0.018 * k;
+    // 画面から見て、いつも頭の右上へのぼるように
+    const e = camera?.matrixWorld.elements;
+    const a = (e ? Math.atan2(-e[2], e[0]) : 0) - this.root.rotation.y;
+    z.forEach((m, i) => {
+      const w = t / 3.3 - i / 3;
+      const f = w - Math.floor(w);
+      const side = 0.3 + f * 0.26 + Math.sin(f * 7 + i) * 0.035;
+      m.visible = w > 0;
+      m.position.set(Math.cos(a) * side, 0.92 + f * 0.62, -Math.sin(a) * side);
+      m.scale.setScalar((0.13 + f * 0.15) * clamp(f * 6, 0.01, 1) * clamp((1 - f) * 4, 0.01, 1) * k);
+    });
+    return k;
+  }
+  #wake() {
+    this.doze.lids.removeFromParent();
+    for (const m of this.doze.z) m.removeFromParent();
+    this.doze = null;
   }
   dispose() {
     this.stopAct();

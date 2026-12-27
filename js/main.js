@@ -203,6 +203,22 @@ function letGo() {
 addEventListener('blur', letGo);
 addEventListener('pagehide', letGo);
 document.addEventListener('visibilitychange', letGo);
+// 画面を閉じているあいだ、ほかの人からは、立ったまま寝て見える。
+// スマホは閉じるとすぐに止められるので、待たずにその場で送る
+let napping = false;
+function doze() {
+  if (!me || napping === document.hidden) return;
+  napping = document.hidden;
+  if (napping) {
+    trail = [];
+    moving = false;
+    me.speed = 0;
+    net.walk([+me.x.toFixed(2), +me.z.toFixed(2)]);
+  }
+  net.push({ act: { k: napping ? 'sleep' : 'wake', i: '', n: stamp() } });
+  if (napping) net.flush();
+}
+document.addEventListener('visibilitychange', doze);
 // 画面にふれている指の本当の一覧とくらべる。スティックの指がもうなければ、離したことにする
 const checkFingers = (e) => {
   if (!e.touches.length) return letGo();
@@ -310,7 +326,7 @@ function drawStick() {
 }
 
 // ---------- カメラ ----------
-const cam = { lift: 0, yaw: 0, pitch: 0.42, treeYaw: 0.5, treeY: 3.6, side: 1, pos: new THREE.Vector3(0, 3, 11), look: new THREE.Vector3(0, 4, 0), snap: true };
+const cam = { yaw: 0, pitch: 0.42, treeYaw: 0.5, treeY: 3.6, side: 1, pos: new THREE.Vector3(0, 3, 11), look: new THREE.Vector3(0, 4, 0), snap: true };
 // ツリーを見るカメラの高さ。木の大きさに合わせて、上下のはしで止める
 const treeY = (y) => (placing ? clamp(y, 1.4 * SIZE.sy, 8.1 * SIZE.sy) : clamp(y, 1.4, Math.max(2.2, SIZE.h - 1.2)));
 const wantPos = new THREE.Vector3();
@@ -416,8 +432,7 @@ function moveCamera(dt) {
     dh = Math.min(dh, Math.max(need, treeRoom(me.x, me.z, cam.yaw))); // ツリーの手前で止まる
     const up = Math.min(5.4, Math.sqrt(Math.max(0.2, D * D - dh * dh)));
     wantPos.set(me.x + dx * dh, 0.7 + up, me.z + dz * dh);
-    cam.lift += ((santa.g.visible ? 1 : 0) - cam.lift) * ease(1.4, dt); // そりが来ているあいだは、少しだけ空を見上げる
-    wantLook.set(me.x, 0.95 + cam.lift * 1.2, me.z);
+    wantLook.set(me.x, 0.95, me.z);
     rate = 9;
   }
   const k = cam.snap ? 1 : ease(rate, dt);
@@ -517,12 +532,16 @@ function movePlayer(dt) {
 }
 
 // ---------- ほかのプレイヤー ----------
-// 画面を閉じていたあいだの動きは、早送りで再生せず、いまの場所へすぐに合わせる。
-// 戻った直後は、たまっていた知らせがまとめて届くので、しばらくのあいだ同じようにあつかう
-let settling = 0; // この時刻(performance.now)まで
-const missed = (n) => performance.now() < settling && serverNow() - n > 4000; // 見ていないあいだに終わったしぐさ
+// 画面を閉じていたあいだの動きは、早送りで再生せず、いまの場所へ1回で合わせる。
+// 戻った直後は、たまっていた知らせが少しずつ届く。届くたびに動かすとカクカクするので、
+// 知らせの時刻(seen)を見て、古い物は場所を覚えるだけにし、いまの物が届くか、届かなくなったら動かす
+const OLD = 1500; // これより前の知らせは、見ていないあいだの物(ミリ秒)
+const away = { on: 0, until: 0 }; // 戻った時刻と、古い知らせを待つ期限(performance.now)
+const settling = () => performance.now() < away.until;
+const missed = (n) => settling() && serverNow() - n > 4000; // 見ていないあいだに終わったしぐさ
 function comeBack() {
-  settling = performance.now() + 2500;
+  away.on = performance.now();
+  away.until = away.on + 2500;
   for (const r of others.values()) r.settle();
 }
 class Remote {
@@ -533,14 +552,16 @@ class Remote {
     this.p.setEquip(p.eq || {});
     this.queue = [];
     this.left = STEP;
+    this.late = 0; // 古い知らせが届いた時刻。まだ場所を合わせていないときだけ入っている
     this.act = p.act?.n;
+    this.nap = p.act?.k === 'sleep'; // 画面を閉じていて、寝ている
     this.said = p.say?.n;
     if (p.say?.t === TYPING && Math.abs(serverNow() - p.say.n) < LOST * 1000) says.write(p.key, this.p, true);
     scene.add(this.p.root);
   }
   // 道すじを捨てて、いまの場所へ
   settle() {
-    this.queue.length = 0;
+    this.queue.length = this.late = 0;
     this.left = STEP;
     this.p.place(this.info.x, this.info.z);
     if (this.queued && serverNow() - this.queued.n > 4000) this.queued = null;
@@ -548,15 +569,31 @@ class Remote {
   change(now, old) {
     this.info = now;
     this.p.setEquip(now.eq || {});
-    if (performance.now() < settling) this.settle();
-    else if (now.seq !== old.seq && now.path) {
+    if (settling() && serverNow() - now.seen > OLD) {
+      this.queue.length = 0;
+      this.late = performance.now();
+      away.until = Math.min(away.on + 12_000, Math.max(away.until, this.late + 1000)); // まだ届くうちは待つ
+    } else if (now.seq !== old.seq && now.path) {
       const q = now.path.split(',').map(Number);
-      if (q.length % 2 === 0 && q.every(Number.isFinite)) this.queue.push(...q.map((v) => clamp(v, -20, 20)));
+      if (q.length % 2 === 0 && q.every(Number.isFinite)) {
+        const path = q.map((v) => clamp(v, -20, 20));
+        if (this.late) {
+          this.settle();
+          this.p.place(...path.splice(0, 2)); // いまの道すじの出だしから、ふつうに歩く
+        }
+        this.queue.push(...path);
+      }
     }
+    if (now.seq !== old.seq) this.nap = false;
     if (now.act && now.act.n !== this.act) {
       this.act = now.act.n;
+      this.nap = now.act.k === 'sleep';
+      if (this.nap) {
+        this.queued = null;
+        says.write(now.key, this.p, false);
+      } else if (now.act.k === 'wake') this.queued = null;
       // ジャンプと写真の合図はすぐに。ほかのしぐさは、歩きおわってから
-      if (now.act.k === 'jump') !missed(now.act.n) && this.#do(now.act);
+      else if (now.act.k === 'jump') !missed(now.act.n) && this.#do(now.act);
       else if (now.act.k === 'photo') !missed(now.act.n) && this.#photo(+now.act.i);
       else if (!missed(now.act.n)) this.queued = now.act;
     }
@@ -596,6 +633,7 @@ class Remote {
   }
   update(dt) {
     const { p, queue } = this;
+    if (this.late && performance.now() - this.late > 600) this.settle();
     // 通信がとぎれて道すじがたまりすぎたら、終わりのほうだけを歩く
     if (queue.length > 50) p.place(...queue.splice(0, queue.length - 18).slice(-2));
     let t = dt * (queue.length > 30 ? 2.4 : queue.length > 14 ? 1.3 : 1);
@@ -621,11 +659,12 @@ class Remote {
     const r = Math.hypot(x, z) || 1;
     const k = Math.max(1, TRUNK.r / r);
     p.place(x * k, z * k);
-    if (this.queued && !queue.length) {
+    if (this.queued && !queue.length && !this.late) {
       const act = this.queued;
       this.queued = null;
       this.#do(act);
     }
+    p.asleep = this.nap && !queue.length && !this.late;
     p.update(dt, camera, sparks);
   }
 }
@@ -821,6 +860,8 @@ async function enter(button, warn) {
   Object.assign(gate, { inside: false, armed: true });
   setGateLimit(GATE.out);
   mode = 'play';
+  napping = false;
+  doze(); // 入っているとちゅうで画面を閉じた人は、寝た姿で
   buildHud();
   board.set('me', state.name, state.got.length);
   ornaments.clear();
@@ -2289,9 +2330,9 @@ function frame(now) {
     movePlayer(dt);
     // 交換は、グッズを1つでも持っているときだけ
     const calm = mode === 'play' && !sheetOpen() && !trader.active;
-    let pal = calm ? nearest(2.3) : null;
+    let pal = calm ? nearest(2.3, (p) => !p.asleep) : null; // 寝ている人は、返事ができない
     if (pal && !hasGoods()) pal = null;
-    const cup = calm && inHand(cupOf(me)) > 0 && me.act?.kind !== 'cheers' ? nearest(CHEERS_REACH, cupOf) : null;
+    const cup = calm && inHand(cupOf(me)) > 0 && me.act?.kind !== 'cheers' ? nearest(CHEERS_REACH, (p) => !p.asleep && cupOf(p)) : null;
     if (cup !== mate) {
       mate = cup;
       hud.cheers.hidden = !cup;
